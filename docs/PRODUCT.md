@@ -92,8 +92,9 @@ current interface.
 - GPS: the home screen shows the acquisition; a ride can start before the fix (the distance starts at the fix).
 - Pause: bottom-right resume, bottom-left "Terminer…" (confirmed), top "≡ Menu" (sensors, route, switch off,
   status, abandon). Switched off while paused, the ride resumes after power-on.
-- A finished ride stays **resumable until the app has it** (end screen, then the menu): finishing only closes the
-  FIT file, resuming reopens the same recording. Once sent it cannot be resumed (it would duplicate the activity).
+- A finished ride stays **resumable until the app has it** (end screen, then "Sorties enregistrées" › the last ride ›
+  "Actions…"; never from the home menu, where it read as a ride in progress): finishing only closes the FIT file,
+  resuming reopens the same recording. Once sent it cannot be resumed (it would duplicate the activity).
 - **One route on the device**, sent from the app at any time. **Free ride**: "Rouler sans trace" / "Suivre la
   trace" in the menu and the pause menu, even mid-ride; the route pages and alerts go away, the route stays. The
   home screen always says which ("Parcours libre" or the route). Started with the wrong route by mistake: the

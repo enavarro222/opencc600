@@ -103,6 +103,8 @@ pub enum Screen {
     Rides,
     /// "Delete this ride?"
     ConfirmDelete,
+    /// What to do with the ride that can still be resumed ([`RideCard::resumable`]): resume or delete it.
+    RideActions,
     /// The version and a QR code to the project's page ([`ABOUT_URL`]).
     About,
 }
@@ -532,7 +534,6 @@ pub const MENU: usize = 6;
 /// Entries of the menus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
-    ResumeLast,
     /// The loaded route is followed: set it aside.
     FreeRide,
     /// The loaded route is set aside: follow it again.
@@ -549,7 +550,6 @@ pub enum Item {
 impl Item {
     pub fn label(self) -> &'static str {
         match self {
-            Item::ResumeLast => "\u{e00d} Reprendre la sortie",
             Item::Status => "État du compteur",
             Item::About => "À propos",
             Item::Sensors => "Capteurs",
@@ -569,7 +569,6 @@ impl Item {
     /// The select key's label on this entry: a chevron when it opens a screen.
     pub fn action(self) -> &'static str {
         match self {
-            Item::ResumeLast => "Reprendre",
             Item::FreeRide => "Sans trace",
             Item::FollowRoute => "Suivre",
             Item::Sensors | Item::Rides | Item::Status | Item::About => "Ouvrir \u{e00b}",
@@ -662,6 +661,8 @@ pub struct RideCard {
     pub distance_cm: u32,
     /// The companion app has it (acknowledged): deleting it loses nothing.
     pub sent: bool,
+    /// The last ride finished, the app does not have it yet: it can be resumed ([`Command::ResumeLast`]).
+    pub resumable: bool,
 }
 
 /// Why the ride in progress is no longer written.
@@ -1075,7 +1076,6 @@ impl Ui {
         };
         let items: &[Option<Item>] = match self.screen {
             Screen::Menu => &[
-                view.resumable.then_some(Item::ResumeLast),
                 route,
                 Some(Item::Sensors),
                 Some(Item::Rides),
@@ -1150,10 +1150,6 @@ impl Ui {
             }
             (Menu | PauseMenu, BottomRight, Click) => {
                 match self.menu(view).0[self.item as usize] {
-                    Some(Item::ResumeLast) => {
-                        self.start_ride();
-                        (Ride, Some(Command::ResumeLast))
-                    }
                     // the status goes back to its menu, the menu to where it was opened from
                     Some(Item::Status) => (Status, None),
                     Some(Item::About) => (About, None),
@@ -1277,8 +1273,14 @@ impl Ui {
                 self.start_ride();
                 (Ride, Some(Command::Start))
             }
+            (Rides, BottomRight, Click) if view.rides.card.is_some_and(|c| c.resumable) => (RideActions, None),
             (Rides, BottomRight, Click) if view.rides.card.is_some() => (ConfirmDelete, None),
-            (ConfirmDelete, TopLeft | BottomLeft, Click) => (Rides, None),
+            (ConfirmDelete | RideActions, TopLeft, Click) | (ConfirmDelete, BottomLeft, Click) => (Rides, None),
+            (RideActions, BottomLeft, Click) => (ConfirmDelete, None),
+            (RideActions, BottomRight, Click) => {
+                self.start_ride();
+                (Ride, Some(Command::ResumeLast))
+            }
             (ConfirmDelete, BottomRight, Click) => (Rides, Some(Command::DeleteRide(self.ride_item))),
             (s, _, _) => (s, None),
         };
@@ -1334,7 +1336,7 @@ impl Ui {
             (Ride | Paused | PauseMenu | Resume, None) => Home,
             (_, None) if confirming => Home,
             (Home | Saved | Paused | Resume, Some(true)) => Ride,
-            (_, Some(true)) if confirming => Ride,
+            (_, Some(true)) if confirming && self.back != Ride => Ride,
             (Ride, Some(false)) => Paused,
             (s, _) => s,
         };
@@ -1522,10 +1524,16 @@ impl Ui {
                 };
                 match view.rides.card {
                     _ if self.making_room && view.rides.can_start => [BACK, next, Hint::new("Démarrer").kind(Kind::Go)],
+                    Some(c) if c.resumable => [BACK, next, Hint::new("Actions…").kind(Kind::Select)],
                     Some(_) => [BACK, next, Hint::new("Supprimer…").kind(Kind::Danger)],
                     None => [BACK, NOTHING, NOTHING],
                 }
             }
+            RideActions => [
+                Hint::new("\u{e003} Annuler"),
+                Hint::new("Supprimer…").kind(Kind::Danger),
+                Hint::new("Reprendre").kind(Kind::Go),
+            ],
             ConfirmDelete => [
                 Hint::new("\u{e003} Annuler"),
                 Hint::new("Annuler"),
@@ -1741,7 +1749,7 @@ mod tests {
     }
 
     #[test]
-    fn a_finished_ride_is_resumed_from_the_end_screen_or_the_menu() {
+    fn a_finished_ride_is_resumed_from_the_end_screen_or_the_rides_screen() {
         let resumable = View {
             resumable: true,
             ..view()
@@ -1757,15 +1765,39 @@ mod tests {
             Some(Command::ResumeLast)
         );
         assert_eq!(ui.screen(), Screen::Ride);
-        // from the home menu
+        // the home menu never offers it: it reads as a ride in progress
         let mut ui = Ui::new();
         press(&mut ui, BottomLeft);
         assert_eq!(ui.screen(), Screen::Menu);
-        assert_eq!(ui.menu(&View { resumable: true, ..view() }).0[0], Some(Item::ResumeLast));
-        assert_eq!(
-            ui.key(BottomRight, Click, 0, &resumable),
-            Some(Command::ResumeLast)
-        );
+        assert_eq!(ui.menu(&resumable).0[0], Some(Item::Sensors));
+        // the rides screen does, on its card, through its actions
+        let card = RideCard { resumable: true, ..Default::default() };
+        let rides = View { rides: RidesView { count: 2, card: Some(card), can_start: true }, ..resumable };
+        ui.key(BottomLeft, Click, 0, &rides); // sensors, rides
+        assert_eq!(ui.key(BottomRight, Click, 0, &rides), None);
+        assert_eq!(ui.screen(), Screen::Rides);
+        assert_eq!(ui.hints(&rides)[2].text, "Actions…");
+        assert_eq!(ui.key(BottomRight, Click, 0, &rides), None);
+        assert_eq!(ui.screen(), Screen::RideActions);
+        assert_eq!(ui.key(TopLeft, Click, 0, &rides), None, "cancelled");
+        assert_eq!(ui.screen(), Screen::Rides);
+        ui.key(BottomRight, Click, 0, &rides);
+        assert_eq!(ui.key(BottomLeft, Click, 0, &rides), None);
+        assert_eq!(ui.screen(), Screen::ConfirmDelete);
+        assert_eq!(ui.key(BottomRight, Click, 0, &rides), Some(Command::DeleteRide(0)));
+        ui.key(BottomRight, Click, 0, &rides);
+        assert_eq!(ui.hints(&rides)[2].text, "Reprendre");
+        assert_eq!(ui.key(BottomRight, Click, 0, &rides), Some(Command::ResumeLast));
+        assert_eq!(ui.screen(), Screen::Ride);
+        // another ride: deleted straight away
+        let mut ui = Ui::new();
+        let other = View { rides: RidesView { card: Some(RideCard::default()), ..rides.rides }, ..rides };
+        press(&mut ui, BottomLeft);
+        ui.key(BottomLeft, Click, 0, &other);
+        ui.key(BottomRight, Click, 0, &other);
+        assert_eq!(ui.hints(&other)[2].text, "Supprimer…");
+        ui.key(BottomRight, Click, 0, &other);
+        assert_eq!(ui.screen(), Screen::ConfirmDelete);
         // nothing to resume: the end screen's bottom left does nothing
         let mut ui = Ui::new();
         press(&mut ui, BottomRight);
@@ -2374,6 +2406,23 @@ mod tests {
         assert_eq!(ui.screen(), Screen::ConfirmStop);
         ui.key(Key::TopLeft, Press::Click, 2, &v);
         assert_eq!(ui.screen(), Screen::Ride);
+    }
+
+    #[test]
+    fn the_end_of_an_automatic_pause_waits_for_its_confirmation() {
+        let mut ui = Ui::new();
+        ui.end_splash();
+        let mut v = View { gnss: Gnss::Fix { used: 8 }, ..Default::default() };
+        v.ride.auto_paused = true;
+        v.ride.timer_s = 60;
+        v.ride.distance_cm = 100_000;
+        ui.tick(0, Some(true), &v);
+        ui.key(Key::TopLeft, Press::Click, 1, &v);
+        // the ride still counts as active (an automatic pause): the confirmation stays on
+        ui.tick(1_000, Some(true), &v);
+        assert_eq!(ui.screen(), Screen::ConfirmStop);
+        assert_eq!(ui.key(Key::BottomRight, Press::Click, 2_000, &v), Some(Command::Stop));
+        assert_eq!(ui.screen(), Screen::Saved);
     }
 
     #[test]

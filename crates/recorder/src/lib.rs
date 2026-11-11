@@ -639,11 +639,12 @@ pub fn interrupted<S: Storage>(fs: &Filesystem<'_, S>) -> Result<Option<u32>> {
     Ok(newest)
 }
 
-/// The newest finished ride: the one the end screen and the menu offer to resume ([`Recorder::reopen_finished`]).
+/// The newest finished ride, while the app does not have it: the one the end screen and the rides screen offer to
+/// resume ([`Recorder::reopen_finished`]). Once sent, resuming it would duplicate the activity.
 pub fn last_finished<S: Storage>(fs: &Filesystem<'_, S>) -> Result<Option<u32>> {
-    let mut newest = None;
-    ride_store::finished(fs, |id, _| newest = newest.max(Some(id)))?;
-    Ok(newest)
+    let mut newest: Option<(u32, bool)> = None;
+    ride_store::finished_sent(fs, |id, _, sent| newest = newest.max(Some((id, sent))))?;
+    Ok(newest.filter(|&(_, sent)| !sent).map(|(id, _)| id))
 }
 
 /// Closes every ride whose recording was interrupted (power cut, crash) except `keep` (the one to resume), calling

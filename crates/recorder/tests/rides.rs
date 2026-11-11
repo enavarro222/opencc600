@@ -655,7 +655,7 @@ fn the_totals_of_a_finished_ride_are_read_from_its_end_and_survive_its_ack() {
     ride_store::finished_sent(&fs, |id, len, sent| listed.push((id, len, sent))).unwrap();
     assert_eq!(listed, [(ID, size, true)]);
     assert_eq!(recorder::finished_totals(&fs, ID, size).unwrap(), totals);
-    assert_eq!(last_finished(&fs).unwrap(), Some(ID));
+    assert_eq!(last_finished(&fs).unwrap(), None, "the app has it: no longer offered to resume");
     // resumed, it is no longer acknowledged
     let r = Recorder::reopen_finished(&fs, ID).unwrap();
     r.stop(&fs, t0() + SAMPLES, 0).unwrap();

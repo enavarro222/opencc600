@@ -171,6 +171,9 @@ pub(crate) fn power_calibration() -> ui::Calibration {
 
 /// The power of the last 3 s, fed by each frame drawn.
 pub(crate) static POWER_3S: Mutex<CriticalSectionRawMutex, Cell<sensors::Avg3s>> = Mutex::new(Cell::new(sensors::Avg3s::new()));
+/// The speed shown, averaged over 3 s.
+pub(crate) static SPEED_SHOWN: Mutex<CriticalSectionRawMutex, Cell<sensors::SpeedShown>> =
+    Mutex::new(Cell::new(sensors::SpeedShown::new()));
 
 /// The sensor values now: the BLE ones, else the ANT+ ones.
 pub(crate) fn sensor_values() -> ble::Current {

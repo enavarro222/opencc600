@@ -258,6 +258,7 @@ pub fn draw_with_atlas<D: DrawTarget<Color = Rgb565>>(
         Screen::Saved => screens::saved(d, v, t)?,
         Screen::Rides => screens::rides(d, ui, v, t)?,
         Screen::ConfirmDelete => screens::confirm_delete(d, v, t)?,
+        Screen::RideActions => screens::ride_actions(d, v, t)?,
         Screen::About => screens::about(d, ui, t)?,
     }
     if let Some(b) = ui.banner() {

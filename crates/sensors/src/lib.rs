@@ -83,6 +83,29 @@ impl Revs {
     }
 }
 
+/// The speed shown (wheel sensor or GNSS): its 3 s average, so that the receiver's noise (±1 km/h from one second
+/// to the next at a steady speed) does not make the figure flicker. The recording keeps the raw speed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SpeedShown {
+    avg: Avg3s,
+}
+
+impl SpeedShown {
+    pub const fn new() -> Self {
+        Self { avg: Avg3s::new() }
+    }
+
+    /// A speed (mm/s) at `now_ms`; `None` (none now) lets the last ones age.
+    pub fn push(&mut self, value: Option<u32>, now_ms: u64) {
+        self.avg.push(value.map(|v| v.min(u32::from(u16::MAX)) as u16), now_ms);
+    }
+
+    /// The speed to show: 0 under `moving_mm_s` (the rider stopped), `None` once nothing came for 3 s.
+    pub fn get(&self, now_ms: u64, moving_mm_s: u32) -> Option<u32> {
+        self.avg.get(now_ms).map(u32::from).map(|v| if v < moving_mm_s { 0 } else { v })
+    }
+}
+
 /// The average of the last [`Avg3s::SECONDS`] seconds of a value (3 s power): one bucket a second, each the average
 /// of the values that came in it. `None` once nothing came for that long.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -77,7 +77,10 @@ A GPX route sent from Musette over BLE (or over USB), the climbs found by the ap
 - **FIT files that survive a power cut**: appended every 10 s, an interrupted ride closed and offered again at the
   next power-on; tested by cutting the power at every flash operation of a ride (PC) and by random resets on the
   device. Files checked with the Garmin FIT SDK.
-- A ride paused at power-off, or the last finished one, can be resumed; a ride started by mistake is erased.
+- A ride paused at power-off, or the last finished one until the app has it (end screen, or "Sorties enregistrées"
+  › "Actions…"), can be resumed; a ride started by mistake is erased.
+- **Speed shown averaged over 3 s** (GPS or wheel sensor): the receiver's ±1 km/h second-to-second noise no longer
+  makes it flicker. The FIT file keeps the raw speed, as the vendor firmware does (same noise in its rides).
 - **Automatic power off** after a while without moving, announced a minute before, the ride kept to resume.
 - Storage full handled: rides first, logs give way, a point every 5 s when nearly full.
 - **GPS time written back to the RTC**, time zone as a POSIX rule with summer time.

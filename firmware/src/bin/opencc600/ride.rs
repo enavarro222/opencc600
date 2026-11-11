@@ -102,7 +102,8 @@ pub(crate) fn stored_rides(fs: &Fs<'_>, making_room: bool) -> Vec<StoredRide> {
     rides
 }
 
-pub(crate) fn ride_card(r: &StoredRide) -> ui::RideCard {
+/// `resumable`: the ride is the one the rides screen offers to resume.
+pub(crate) fn ride_card(r: &StoredRide, resumable: bool) -> ui::RideCard {
     let local = nrf_link::RtcTime::from_unix(i64::from(r.id) + i64::from(utc_offset(Some(r.id))));
     let t = r.totals.unwrap_or_default();
     ui::RideCard {
@@ -114,6 +115,7 @@ pub(crate) fn ride_card(r: &StoredRide) -> ui::RideCard {
         timer_s: t.timer_ms / 1000,
         distance_cm: t.distance_cm,
         sent: r.sent,
+        resumable,
     }
 }
 

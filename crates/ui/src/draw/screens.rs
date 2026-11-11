@@ -897,6 +897,16 @@ pub(super) fn confirm_delete<D: DrawTarget<Color = Rgb565>>(d: &mut D, v: &View,
     Ok(())
 }
 
+/// The last ride, still resumable: resume it (the same recording goes on) or delete it.
+pub(super) fn ride_actions<D: DrawTarget<Color = Rgb565>>(d: &mut D, v: &View, t: &Theme) -> Result<(), D::Error> {
+    fonts::text(d, &t.style(&fonts::HEADING), "Dernière sortie", 14, 63, Align::Left)?;
+    let Some(card) = v.rides.card else { return Ok(()) };
+    let what = Fmt::new(format_args!("{}\n{}", ride_date(&card).as_str(), ride_line(&card).as_str()));
+    fonts::lines(d, &t.style(&fonts::BODY), what.as_str(), 14, 100, 24, Align::Left)?;
+    sent_bullet(d, &card, 160, t)?;
+    note_lines(d, &t.mute(&fonts::NOTE), "Reprendre : le chrono repart\nsur cette même sortie.", 14, 196, 19)
+}
+
 pub(super) fn saved<D: DrawTarget<Color = Rgb565>>(d: &mut D, v: &View, t: &Theme) -> Result<(), D::Error> {
     // saving takes a few seconds: said, not left to guess
     let (title, color) = if v.saving {

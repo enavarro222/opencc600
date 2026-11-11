@@ -288,7 +288,7 @@ async fn main(spawner: Spawner) -> ! {
         }
     }
     ui.show_splash();
-    // the newest finished ride: resumable until uploaded (no upload yet)
+    // the newest finished ride: resumable until the app has it (from the end screen and the rides screen)
     let mut last_finished = fs
         .as_ref()
         .ok()
@@ -352,8 +352,9 @@ async fn main(spawner: Spawner) -> ! {
         .await
         .unwrap_or(false);
         if sent {
-            // the rides screen shows it sent
+            // the rides screen shows it sent; once sent it is no longer resumable
             stored = None;
+            last_finished = fs.as_ref().ok().and_then(|fs| recorder::last_finished(fs).ok().flatten());
             ui.inform("Sortie envoyée", ui::fonts::Line::new(format_args!("À l'appli")), Instant::now().as_millis());
         }
         if let Some(new) = ROUTE_RECEIVED.try_take()
@@ -729,7 +730,7 @@ async fn main(spawner: Spawner) -> ! {
         }
         let resumable = ride.is_none() && last_finished.is_some();
         // the rides screen's list: read when it opens, again after a deletion
-        if matches!(ui.screen(), ui::Screen::Rides | ui::Screen::ConfirmDelete) {
+        if matches!(ui.screen(), ui::Screen::Rides | ui::Screen::RideActions | ui::Screen::ConfirmDelete) {
             if stored.is_none()
                 && let Ok(fs) = fs.as_ref()
             {
@@ -744,7 +745,7 @@ async fn main(spawner: Spawner) -> ! {
         let room = STATUS.lock(Cell::get).storage.and_then(|r| r.ok()).map(|(_, free, _)| free);
         rides_view = ui::RidesView {
             count: list.len() as u16,
-            card: selected.map(ride_card),
+            card: selected.map(|r| ride_card(r, resumable && Some(r.id) == last_finished)),
             can_start: room.is_some_and(|free| usize::from(free) * storage::BLOCK >= room::RIDE_START_BYTES),
         };
         let mut view = view_of(&state, &ride_shown, resumable);

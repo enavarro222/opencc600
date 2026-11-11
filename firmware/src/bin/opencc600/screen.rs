@@ -23,7 +23,7 @@ use alloc::string::String;
 
 use crate::config::{settings, utc_offset};
 use crate::nrf::stream_lost;
-use crate::pairing::{POWER_3S, sensor_values, sensors_view};
+use crate::pairing::{POWER_3S, SPEED_SHOWN, sensor_values, sensors_view};
 use crate::ride::RideInfo;
 use crate::trip_log::TRIP_LOG_BYTES_PER_S;
 use crate::usb::{FAKE_BATTERY, FAKE_NONE};
@@ -76,10 +76,15 @@ pub(crate) fn view_of(s: &Status, ride: &RideInfo, resumable: bool) -> ui::View 
             },
         },
         // Prefer the wheel sensor, and use the same movement threshold as the recorder.
-        speed_mm_s: sensors.speed_mm_s.or(fix.filter(|f| f.valid).and_then(|f| f.speed_mm_s)).map(|v| {
+        // averaged over 3 s (the recording keeps the raw speed)
+        speed_mm_s: SPEED_SHOWN.lock(|c| {
             let config = settings();
             let min_speed = if config.auto_pause { (u32::from(config.auto_pause_kmh) * 1000).div_ceil(36) } else { recorder::MOVING_MM_S };
-            if v < min_speed { 0 } else { v }
+            let now = Instant::now().as_millis();
+            let mut s = c.get();
+            s.push(sensors.speed_mm_s.or(fix.filter(|f| f.valid).and_then(|f| f.speed_mm_s)), now);
+            c.set(s);
+            s.get(now, min_speed)
         }),
         altitude_dm,
         grade_pct: altitude_dm.and_then(|a| ride.history.grade_pct(ride.distance_cm, a)),

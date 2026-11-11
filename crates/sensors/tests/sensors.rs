@@ -135,3 +135,37 @@ fn power_over_the_last_3_seconds() {
     assert_eq!(a.get(5_500), Some(500));
     assert_eq!(a.get(6_000), None);
 }
+
+#[test]
+fn the_speed_shown_is_steadier_than_the_gnss_one() {
+    use sensors::SpeedShown;
+    // GNSS speed at 1 Hz while riding at ~25 km/h: the receiver's own noise, ±1.5 km/h from one second to the next
+    let raw = [6944, 7361, 6527, 7222, 6666, 7500, 6805];
+    let mut s = SpeedShown::default();
+    let mut shown = Vec::new();
+    for (i, &v) in raw.iter().enumerate() {
+        let now = i as u64 * 1000 + 500;
+        s.push(Some(v), now);
+        shown.push(s.get(now, 416).unwrap());
+    }
+    let step = |l: &[u32]| l.windows(2).map(|w| w[0].abs_diff(w[1])).max().unwrap();
+    assert!(step(&shown[2..]) * 2 <= step(&raw), "{shown:?}");
+    assert!(shown[2..].iter().all(|v| (6_700..=7_200).contains(v)), "{shown:?}");
+}
+
+#[test]
+fn the_speed_shown_falls_to_zero_and_goes_without_a_value() {
+    use sensors::SpeedShown;
+    let mut s = SpeedShown::default();
+    assert_eq!(s.get(0, 416), None);
+    s.push(Some(5_000), 500);
+    assert_eq!(s.get(500, 416), Some(5_000), "the first value at once");
+    // stopped: under the moving threshold within 3 s
+    for t in [1_500, 2_500, 3_500] {
+        s.push(Some(0), t);
+    }
+    assert_eq!(s.get(3_500, 416), Some(0));
+    // the fix lost: no speed once the last one is 3 s old
+    s.push(None, 6_000);
+    assert_eq!(s.get(6_600, 416), None);
+}

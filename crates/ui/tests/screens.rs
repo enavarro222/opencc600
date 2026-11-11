@@ -395,6 +395,7 @@ fn every_screen() {
             timer_s: 3 * 3600 + 10 * 60,
             distance_cm: 7_420_000,
             sent: false,
+            resumable: false,
         };
         let full = View {
             record_hours: Some(0),
@@ -415,14 +416,20 @@ fn every_screen() {
         rides.key(Key::BottomLeft, Press::Click, 0, &listed);
         let mut menu = rides;
         shot(&menu, &View { resumable: true, ..with_route(listed, false) }, "menu-five");
-        // without a route: resume, sensors, rides, status
-        menu.key(Key::BottomLeft, Press::Click, 0, &listed);
+        // without a route: sensors, rides, status, about
         menu.key(Key::BottomLeft, Press::Click, 0, &listed);
         menu.key(Key::BottomRight, Press::Click, 0, &listed);
         assert_eq!(menu.screen(), ui::Screen::Rides);
         shot(&menu, &listed, "rides");
+        let mut actions = menu;
         menu.key(Key::BottomRight, Press::Click, 0, &listed);
         shot(&menu, &listed, "rides-confirm-delete");
+        // the last ride, still resumable: its actions
+        let last = View { rides: ui::RidesView { card: Some(ui::RideCard { resumable: true, ..card }), ..listed.rides }, ..listed };
+        shot(&actions, &last, "rides-last");
+        actions.key(Key::BottomRight, Press::Click, 0, &last);
+        assert_eq!(actions.screen(), ui::Screen::RideActions);
+        shot(&actions, &last, "rides-actions");
         key(&mut ui, BottomLeft);
         shot(&ui, &home, "menu");
         // the last entry
@@ -634,11 +641,9 @@ fn every_screen() {
     let home = with_route(view(), false);
     ui.key(Key::BottomLeft, Press::Click, 0, &home);
     save("menu-route", &ui, &home, &ui::DAY);
-    ui.key(Key::BottomLeft, Press::Click, 0, &home);
     assert_eq!(ui.key(Key::BottomRight, Press::Click, 0, &home), Some(ui::Command::FollowRoute(false)));
     let free = View { route: None, route_set_aside: true, ..home };
     save("home-free-ride", &ui, &free, &ui::DAY);
-    ui.key(Key::BottomLeft, Press::Click, 0, &free);
     ui.key(Key::BottomLeft, Press::Click, 0, &free);
     save("menu-follow-route", &ui, &free, &ui::DAY);
     // unknown values, a slow speed (its comma where 32,4 has it), a low battery
@@ -756,8 +761,7 @@ fn sensor_screens() {
     for (theme, suffix) in [(ui::DAY, ""), (ui::NIGHT, "-night")] {
         let mut ui = Ui::new();
         let shot = |ui: &Ui, v: &View, n: &str| save(&format!("{n}{suffix}"), ui, v, &theme);
-        ui.key(BottomLeft, Press::Click, 0, &v); // menu
-        ui.key(BottomLeft, Press::Click, 0, &v); // to the sensors
+        ui.key(BottomLeft, Press::Click, 0, &v); // menu: the sensors first
         shot(&ui, &v, "menu-sensors");
         ui.key(BottomRight, Press::Click, 0, &v);
         shot(&ui, &v, "sensors");
@@ -779,8 +783,7 @@ fn sensor_screens() {
     for (theme, suffix) in [(ui::DAY, ""), (ui::NIGHT, "-night")] {
         let mut ui = Ui::new();
         let shot = |ui: &Ui, v: &View, n: &str| save(&format!("{n}{suffix}"), ui, v, &theme);
-        ui.key(BottomLeft, Press::Click, 0, &power); // menu
-        ui.key(BottomLeft, Press::Click, 0, &power); // to the sensors
+        ui.key(BottomLeft, Press::Click, 0, &power); // menu: the sensors first
         ui.key(BottomRight, Press::Click, 0, &power);
         for _ in 0..3 {
             ui.key(BottomLeft, Press::Click, 0, &power);
