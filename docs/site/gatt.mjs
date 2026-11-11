@@ -25,7 +25,8 @@ export class GattBridge {
       if (w) { clearTimeout(w.timer); w.reject(new Error(m.error)); }
       return;
     }
-    const line = m.line;
+    // esp32sim's `[ble]` lines; since its upstream BleLog they start with the emulated time (`t=1.234567s `)
+    const line = m.line.replace(/^t=[\d.]+s /, '');
     const field = (key) => line.match(new RegExp(`${key}=(0x[0-9a-f]+|[0-9a-f-]+)`))?.[1];
     if (line.startsWith('advertising ')) {
       const names = [...line.matchAll(/name="([^"]*)"/g)].map((x) => x[1]);
