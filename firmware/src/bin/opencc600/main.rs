@@ -730,7 +730,7 @@ async fn main(spawner: Spawner) -> ! {
         }
         let resumable = ride.is_none() && last_finished.is_some();
         // the rides screen's list: read when it opens, again after a deletion
-        if matches!(ui.screen(), ui::Screen::Rides | ui::Screen::RideActions | ui::Screen::ConfirmDelete) {
+        if matches!(ui.screen(), ui::Screen::Rides | ui::Screen::RideMenu | ui::Screen::ConfirmDelete) {
             if stored.is_none()
                 && let Ok(fs) = fs.as_ref()
             {

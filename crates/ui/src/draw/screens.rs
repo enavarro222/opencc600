@@ -179,26 +179,7 @@ pub(super) fn menu<D: DrawTarget<Color = Rgb565>>(
         fonts::text(d, &t.label(&fonts::LABEL), title, MARGIN, 47, Align::Left)?;
         y = 62;
     }
-    let mut buf = [0; 4];
-    let chevron = char_str(icon::CHEVRON, &mut buf);
-    for (i, item) in items.iter().flatten().enumerate() {
-        // abandoning the ride in the danger colour
-        let (bg, fg) = match (i as u8 == sel, *item == Item::Discard) {
-            (true, true) => t.kinds[2],
-            (true, false) => (t.sel, t.kinds[3].1),
-            (false, true) => (t.bg, t.danger),
-            (false, false) => (t.bg, t.fg),
-        };
-        fill(d, rect(0, y, W - 1, y + row - 2), bg)?;
-        hline(d, y + row - 1, t)?;
-        let s = Style::new(&fonts::MENU, fg, bg);
-        let cy = y + row / 2 - 1;
-        fonts::text(d, &s, item.label(), MARGIN, cy, Align::Left)?;
-        if item.opens() {
-            fonts::text(d, &s, chevron, W - MARGIN, cy, Align::Right)?;
-        }
-        y += row;
-    }
+    y = menu_rows(d, &items, sel, y, row, t)?;
     let mut cy = y + 20;
     // four entries leave no room for the note
     if y > 200 {
@@ -870,6 +851,10 @@ pub(super) fn rides<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: &View,
     fonts::text(d, &t.style(&fonts::HEADING), ride_date(&card).as_str(), MARGIN, 85, Align::Left)?;
     fonts::text(d, &t.style(&fonts::BODY), ride_line(&card).as_str(), MARGIN, 117, Align::Left)?;
     sent_bullet(d, &card, 149, t)?;
+    // the ride's menu covers the notes below
+    if ui.screen() == Screen::RideMenu {
+        return Ok(());
+    }
     let note = match (ui.making_room(), r.can_start) {
         (true, true) => "Place suffisante : tu peux démarrer.",
         (true, false) => "Pour démarrer, supprime une sortie.\nCelles déjà dans l'appli d'abord.",
@@ -897,14 +882,47 @@ pub(super) fn confirm_delete<D: DrawTarget<Color = Rgb565>>(d: &mut D, v: &View,
     Ok(())
 }
 
-/// The last ride, still resumable: resume it (the same recording goes on) or delete it.
-pub(super) fn ride_actions<D: DrawTarget<Color = Rgb565>>(d: &mut D, v: &View, t: &Theme) -> Result<(), D::Error> {
-    fonts::text(d, &t.style(&fonts::HEADING), "Dernière sortie", 14, 63, Align::Left)?;
-    let Some(card) = v.rides.card else { return Ok(()) };
-    let what = Fmt::new(format_args!("{}\n{}", ride_date(&card).as_str(), ride_line(&card).as_str()));
-    fonts::lines(d, &t.style(&fonts::BODY), what.as_str(), 14, 100, 24, Align::Left)?;
-    sent_bullet(d, &card, 160, t)?;
-    note_lines(d, &t.mute(&fonts::NOTE), "Reprendre : le chrono repart\nsur cette même sortie.", 14, 196, 19)
+/// The entries of a menu from `y`, `sel` selected, one every `row` pixels; where they end.
+fn menu_rows<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    items: &[Option<Item>],
+    sel: u8,
+    mut y: i32,
+    row: i32,
+    t: &Theme,
+) -> Result<i32, D::Error> {
+    let mut buf = [0; 4];
+    let chevron = char_str(icon::CHEVRON, &mut buf);
+    for (i, item) in items.iter().flatten().enumerate() {
+        // abandoning or deleting a ride in the danger colour
+        let (bg, fg) = match (i as u8 == sel, matches!(item, Item::Discard | Item::Delete)) {
+            (true, true) => t.kinds[2],
+            (true, false) => (t.sel, t.kinds[3].1),
+            (false, true) => (t.bg, t.danger),
+            (false, false) => (t.bg, t.fg),
+        };
+        fill(d, rect(0, y, W - 1, y + row - 2), bg)?;
+        hline(d, y + row - 1, t)?;
+        let s = Style::new(&fonts::MENU, fg, bg);
+        let cy = y + row / 2 - 1;
+        fonts::text(d, &s, item.label(), MARGIN, cy, Align::Left)?;
+        if item.opens() {
+            fonts::text(d, &s, chevron, W - MARGIN, cy, Align::Right)?;
+        }
+        y += row;
+    }
+    Ok(y)
+}
+
+/// The contextual menu of the last ride, still resumable: the rides screen stays seen above it, the ride acted on.
+pub(super) fn ride_menu<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: &View, t: &Theme) -> Result<(), D::Error> {
+    rides(d, ui, v, t)?;
+    let (items, sel) = ui.menu(v);
+    const ROW: i32 = 43;
+    let top = BOTTOM + 1 - ROW * items.iter().flatten().count() as i32;
+    // a thick rule sets the menu apart from the screen behind it
+    fill(d, rect(0, top - 3, W - 1, top - 1), t.rule)?;
+    menu_rows(d, &items, sel, top, ROW, t).map(|_| ())
 }
 
 pub(super) fn saved<D: DrawTarget<Color = Rgb565>>(d: &mut D, v: &View, t: &Theme) -> Result<(), D::Error> {

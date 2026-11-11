@@ -428,8 +428,10 @@ fn every_screen() {
         let last = View { rides: ui::RidesView { card: Some(ui::RideCard { resumable: true, ..card }), ..listed.rides }, ..listed };
         shot(&actions, &last, "rides-last");
         actions.key(Key::BottomRight, Press::Click, 0, &last);
-        assert_eq!(actions.screen(), ui::Screen::RideActions);
-        shot(&actions, &last, "rides-actions");
+        assert_eq!(actions.screen(), ui::Screen::RideMenu);
+        shot(&actions, &last, "rides-menu");
+        actions.key(Key::BottomLeft, Press::Click, 0, &last);
+        shot(&actions, &last, "rides-menu-delete");
         key(&mut ui, BottomLeft);
         shot(&ui, &home, "menu");
         // the last entry
