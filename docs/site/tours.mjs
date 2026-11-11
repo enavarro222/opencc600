@@ -73,7 +73,7 @@ export const TOURS = [
       { id: 'altitude', title: 'Parcourir les pages', action: key(1),
         text: 'Passe à la page Altitude avec la touche en bas à gauche.', check: screen('Ride', 'Altitude') },
       { id: 'cardio', title: 'Retrouver les mesures cardio', action: key(1),
-        text: 'Appuie encore sur « Page ». La page Cardio affiche les mesures de la ceinture connectée.', check: screen('Ride', 'Cardio') },
+        text: 'Appuie sur « Cardio », en bas à gauche : la touche nomme la page suivante. La page Cardio affiche les mesures de la ceinture connectée.', check: screen('Ride', 'Cardio') },
     ],
   },
   {

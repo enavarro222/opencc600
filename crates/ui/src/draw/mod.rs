@@ -347,3 +347,19 @@ pub(crate) fn rect(x0: i32, y0: i32, x1: i32, y1: i32) -> Rectangle {
 }
 
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Page::*;
+
+    #[test]
+    fn every_page_name_fits_in_the_page_key() {
+        for page in [Map, Essential, Altitude, Climbs, Effort, Cardio] {
+            let label = page.next_label();
+            let room = BAR_LEFT - 2 * KEY_PAD;
+            let width = fonts::KEY.width(label, 0);
+            assert!(width <= room, "{label:?}: {width} px, {room} px of room");
+        }
+    }
+}

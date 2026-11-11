@@ -147,6 +147,18 @@ impl Page {
             Page::Cardio => "Cardio",
         }
     }
+
+    /// The page key's label when this page comes next.
+    fn next_label(self) -> &'static str {
+        match self {
+            Page::Map => "Carte \u{e004}",
+            Page::Essential => "Essentiel \u{e004}",
+            Page::Altitude => "Altitude \u{e004}",
+            Page::Climbs => "Montées \u{e004}",
+            Page::Effort => "Effort \u{e004}",
+            Page::Cardio => "Cardio \u{e004}",
+        }
+    }
 }
 
 /// The ride pages for what the device has (docs/PRODUCT.md, "Data pages"): to explore, the map first when a route
@@ -1294,6 +1306,12 @@ impl Ui {
         self.had_fix = false;
     }
 
+    /// The page key, named after the page it shows next.
+    fn page_key(&self) -> Hint {
+        let next = self.pages.get((self.page as usize + 1) % self.pages.len().max(1));
+        Hint::new(next.map_or("Page \u{e004}", Page::next_label))
+    }
+
     fn next_page(&mut self) {
         self.page = (self.page + 1) % (self.pages.len() as u8).max(1);
     }
@@ -1477,17 +1495,17 @@ impl Ui {
                     (_, None) => Hint::new("\u{e00f} Trace"),
                     (None, Some(_)) => Hint::new("\u{e00f} Zoom"),
                 },
-                Hint::new("Page \u{e004}"),
+                self.page_key(),
                 pause_key(view),
             ],
-            Ride if view.ride.auto_paused => [Hint::new("Terminer…"), Hint::new("Page \u{e004}"), pause_key(view)],
+            Ride if view.ride.auto_paused => [Hint::new("Terminer…"), self.page_key(), pause_key(view)],
             Ride => [
                 Hint::new(if self.scroll {
                     "\u{e00c} Défil. oui"
                 } else {
                     "\u{e00c} Défil. non"
                 }),
-                Hint::new("Page \u{e004}"),
+                self.page_key(),
                 pause_key(view),
             ],
             Paused | Resume => [
@@ -2406,6 +2424,19 @@ mod tests {
         assert_eq!(ui.screen(), Screen::ConfirmStop);
         ui.key(Key::TopLeft, Press::Click, 2, &v);
         assert_eq!(ui.screen(), Screen::Ride);
+    }
+
+    #[test]
+    fn the_page_key_names_the_next_page() {
+        let mut ui = Ui::new();
+        press(&mut ui, BottomRight);
+        assert_eq!(ui.page(), Some(Page::Essential));
+        assert_eq!(ui.hints(&view())[1].text, "Altitude \u{e004}");
+        press(&mut ui, BottomLeft);
+        assert_eq!(ui.hints(&view())[1].text, "Essentiel \u{e004}");
+        // during an automatic pause too
+        let auto = View { ride: RideView { auto_paused: true, ..view().ride }, ..view() };
+        assert_eq!(ui.hints(&auto)[1].text, "Essentiel \u{e004}");
     }
 
     #[test]
