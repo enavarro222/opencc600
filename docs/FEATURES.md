@@ -81,7 +81,8 @@ A GPX route sent from Musette over BLE (or over USB), the climbs found by the ap
   › "Actions…"), can be resumed; a ride started by mistake is erased.
 - **Speed shown averaged over 3 s** (GPS or wheel sensor): the receiver's ±1 km/h second-to-second noise no longer
   makes it flicker. The FIT file keeps the raw speed, as the vendor firmware does (same noise in its rides).
-- **Automatic power off** after a while without moving, announced a minute before, the ride kept to resume.
+- **Automatic power off** after a while without moving, during a ride or left on after it (not while the app is
+  linked, charging or pairing a sensor), announced a minute before, a ride in progress kept to resume.
 - Storage full handled: rides first, logs give way, a point every 5 s when nearly full.
 - **GPS time written back to the RTC**, time zone as a POSIX rule with summer time.
 - Charging screen, battery and storage status always in the top bar.

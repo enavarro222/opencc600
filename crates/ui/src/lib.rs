@@ -911,7 +911,8 @@ impl Ui {
         self.ble_name
     }
 
-    /// Automatic power off during a ride after `min` minutes without moving (the `auto_off_min` setting; 0: never).
+    /// Automatic power off after `min` minutes without moving, during a ride or not (the `auto_off_min` setting; 0:
+    /// never).
     pub fn set_auto_off_min(&mut self, min: u8) {
         self.auto_off_ms = min as u64 * 60_000;
     }
@@ -1350,8 +1351,8 @@ impl Ui {
     }
 
     /// Follows the ride (`None` without one, else whether it is active, including auto-pause) and the GNSS fix;
-    /// scrolls the pages, sets and clears the banners. [`Command::PowerOff`] when the device stayed still during a
-    /// ride for the automatic power off's delay (the firmware pauses and keeps the ride).
+    /// scrolls the pages, sets and clears the banners. [`Command::PowerOff`] when the device stayed still for the
+    /// automatic power off's delay (the firmware pauses and keeps a ride in progress).
     pub fn tick(&mut self, now_ms: u64, ride: Option<bool>, view: &View) -> Option<Command> {
         use Screen::*;
         if self.screen == Charging {
@@ -1372,7 +1373,11 @@ impl Ui {
             || view.wheel_speed_mm_s.is_some_and(|v| v > 0)
             || view.cadence_rpm.is_some_and(|c| c > 0)
             || view.power_w.is_some_and(|w| w > 0);
-        self.still_since = match (ride.is_some() && self.auto_off_ms > 0, moving, self.still_since) {
+        // without a ride too (the ride saved and the device left as is), but not during a transfer with the app,
+        // while charging or pairing a sensor
+        let busy = view.phone || matches!(self.screen, Charging | Splash | SensorScan | Calibrate | RemoteLearn);
+        let counting = self.auto_off_ms > 0 && (ride.is_some() || !busy);
+        self.still_since = match (counting, moving, self.still_since) {
             (false, _, _) | (true, true, _) => None,
             (true, false, since) => Some(since.unwrap_or(now_ms)),
         };
@@ -2070,9 +2075,6 @@ mod tests {
         let mut ui = Ui::new();
         ui.set_auto_off_min(10);
         let still = View { speed_mm_s: Some(0), ..view() };
-        // not without a ride
-        assert_eq!(ui.tick(0, None, &still), None);
-        assert_eq!(ui.tick(20 * 60_000, None, &still), None);
         press(&mut ui, BottomRight);
         let t0 = 30 * 60_000;
         assert_eq!(ui.tick(t0, Some(true), &still), None);
@@ -2089,6 +2091,49 @@ mod tests {
         press(&mut ui, BottomRight);
         ui.tick(0, Some(false), &still);
         assert_eq!(ui.tick(10 * 60_000, Some(false), &still), Some(Command::PowerOff));
+    }
+
+    #[test]
+    fn switched_off_after_a_while_without_a_ride() {
+        let still = View { speed_mm_s: Some(0), ..view() };
+        // the ride saved and the device left on its end screen: announced, then off
+        let mut ui = Ui::new();
+        ui.set_auto_off_min(10);
+        press(&mut ui, BottomRight);
+        ui.tick(0, Some(true), &still);
+        press(&mut ui, BottomRight);
+        press(&mut ui, BottomLeft);
+        assert_eq!(press(&mut ui, BottomRight), Some(Command::Stop));
+        assert_eq!(ui.screen(), Screen::Saved);
+        // still since the ride was stopped: the count goes on
+        let t0 = 0;
+        assert_eq!(ui.tick(t0 + 60_000, None, &still), None);
+        assert_eq!(ui.tick(t0 + 9 * 60_000 + 15_000, None, &still), None);
+        assert_eq!(ui.banner().map(|b| b.title), Some(AUTO_OFF));
+        assert_eq!(ui.tick(t0 + 10 * 60_000, None, &still), Some(Command::PowerOff));
+        // the home screen too, and moving there (the bike pushed) restarts the delay
+        let mut ui = Ui::new();
+        ui.set_auto_off_min(10);
+        ui.tick(0, None, &still);
+        ui.tick(9 * 60_000, None, &View { speed_mm_s: Some(3_000), ..still });
+        assert_eq!(ui.tick(10 * 60_000, None, &still), None);
+        assert_eq!(ui.tick(19 * 60_000, None, &still), None);
+        assert_eq!(ui.tick(20 * 60_000, None, &still), Some(Command::PowerOff));
+        // not while the app is linked (a transfer), nor on the charging screen, nor pairing a sensor
+        let linked = View { phone: true, ..still };
+        let mut ui = Ui::new();
+        ui.set_auto_off_min(10);
+        ui.tick(0, None, &linked);
+        assert_eq!(ui.tick(60 * 60_000, None, &linked), None);
+        let mut ui = Ui::new();
+        ui.set_auto_off_min(10);
+        ui.show_charging();
+        ui.tick(0, None, &still);
+        assert_eq!(ui.tick(60 * 60_000, None, &still), None);
+        // off: never
+        let mut ui = Ui::new();
+        ui.tick(0, None, &still);
+        assert_eq!(ui.tick(24 * 3_600_000, None, &still), None);
     }
 
     #[test]

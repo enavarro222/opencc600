@@ -146,7 +146,7 @@ its page with "–".
 | Climbs (list, live climb page) | done | on |
 | Climb ahead alert | later | on |
 | Page auto-scroll | done, toggled on the device | interval in the app |
-| Automatic power off when still during a ride | done | 20 min, 0 = never |
+| Automatic power off when still, during a ride or after it | done | 20 min, 0 = never |
 | Day / night theme | done (manual) | day |
 | Night theme from sunset to sunrise (from the GPS position) | done | on |
 | Backlight from the ambient light sensor | done, curve to tune on the road | on |
@@ -179,7 +179,7 @@ Done:
 - Settings in flash (`settings-cc600`), changed from Musette.
 - BLE sensors (heart rate, speed / cadence, power and its calibration).
 - Rides listed, sent to Musette and acknowledged.
-- Automatic power off during a ride; a full storage handled.
+- Automatic power off when still, during a ride or left on after it; a full storage handled.
 
 To do:
 - **Beeps** for the alerts (off route, sensor lost, low battery) and key feedback, each with a message on screen;
