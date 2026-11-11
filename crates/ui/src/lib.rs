@@ -5,10 +5,11 @@
 //! screen back in line with the ride it really has (a start refused without the time, a ride lost).
 //!
 //! Keys (nRF numbering): 0 top left, 1 bottom left, 2 bottom right. Bottom right is the main action (start, pause,
-//! resume, OK), bottom left the menu or the next page / item, top left back or contextual. One long press only:
-//! the top left key on the home screen switches off. A ride ends from the pause screen, confirmed with another
-//! key, and stays resumable afterwards. A ride started by mistake is erased: from the same key when it is empty
-//! ([`RideView::empty`]), else from the pause menu with two confirmations.
+//! resume, OK), bottom left the menu or the next page / item, top left back or contextual. Two long presses: the
+//! top left key on the home screen switches off, the page key of a ride with a route shows the map at its closest.
+//! A ride ends from the pause screen, confirmed with another key, and stays resumable afterwards. A ride started by
+//! mistake is erased: from the same key when it is empty ([`RideView::empty`]), else from the pause menu with two
+//! confirmations.
 
 #![no_std]
 
@@ -516,6 +517,8 @@ pub const CHARGE_CYCLE_MS: u64 = 1_200;
 
 /// The automatic power off's banner title.
 pub const AUTO_OFF: &str = "Extinction automatique";
+/// The banner telling the long press to the map, once a ride with a route rolls.
+pub const MAP_TOLD: &str = "Carte 50 m";
 
 /// The off-route banner's line alternates between the distance and how to set the route aside.
 pub const OFF_ROUTE_HINT_MS: u64 = 4_000;
@@ -830,6 +833,8 @@ pub struct Ui {
     hr_zone: Held,
     /// The GNSS had a fix during this ride ("lost" rather than "searching").
     had_fix: bool,
+    /// The long press to the map was told during this ride ([`MAP_TOLD`]).
+    map_told: bool,
     fix: bool,
     off_route: Option<OffRoute>,
     /// The entry of the rides screen, and whether it was opened because a ride could not start.
@@ -873,6 +878,7 @@ impl Ui {
             power_zone: Held::new(),
             hr_zone: Held::new(),
             had_fix: false,
+            map_told: false,
             fix: false,
             off_route: None,
             ride_item: 0,
@@ -1242,6 +1248,13 @@ impl Ui {
                 self.scrolled_at = now_ms;
                 (Ride, None)
             }
+            // at a crossing: the map at its closest zoom, from any page, at once
+            (Ride, BottomLeft, Long) if self.map_page().is_some() => {
+                self.page = self.map_page().unwrap_or(0);
+                self.zoom = 0;
+                self.scrolled_at = now_ms;
+                (Ride, None)
+            }
             (Ride, BottomLeft, Click) => {
                 self.next_page();
                 self.scrolled_at = now_ms;
@@ -1304,6 +1317,12 @@ impl Ui {
         self.pages = self.next_pages();
         self.page = 0;
         self.had_fix = false;
+        self.map_told = false;
+    }
+
+    /// The map's place among the ride pages (a route loaded).
+    fn map_page(&self) -> Option<u8> {
+        (0..self.pages.len()).position(|i| self.pages.get(i) == Some(Page::Map)).map(|i| i as u8)
     }
 
     /// The page key, named after the page it shows next.
@@ -1433,6 +1452,11 @@ impl Ui {
                 }
             }
             _ => {}
+        }
+        // the long press to the map, told once the ride rolls with a fix (no other banner then)
+        if riding && fix && !view.ride.auto_paused && !self.map_told && self.map_page().is_some() && self.banner.is_none() {
+            self.map_told = true;
+            self.inform(MAP_TOLD, Line::new(format_args!("Maintiens la touche bas gauche")), now_ms);
         }
         if riding && fix {
             self.had_fix = true;
@@ -1855,6 +1879,53 @@ mod tests {
         // pausing stops the scrolling
         press(&mut ui, BottomRight);
         assert!(!ui.scrolling());
+    }
+
+    #[test]
+    fn a_long_press_on_the_page_key_shows_the_map_at_its_closest() {
+        let mut ui = Ui::new();
+        ui.set_context(true, false, false, Effort::None);
+        press(&mut ui, BottomRight);
+        press(&mut ui, BottomLeft);
+        assert_eq!(ui.page(), Some(Page::Essential));
+        ui.key(TopLeft, Click, 1_000, &view()); // scrolling
+        // at a crossing: the map, zoomed in, from any page
+        assert_eq!(ui.key(BottomLeft, Long, 2_000, &view()), None);
+        assert_eq!((ui.page(), ui.zoom_m()), (Some(Page::Map), Some(ZOOMS_M[0])));
+        // the scrolling waits a full interval
+        ui.tick(2_000 + SCROLL_MS - 1, Some(true), &view());
+        assert_eq!(ui.page(), Some(Page::Map));
+        // without a route: nothing
+        let mut ui = Ui::new();
+        press(&mut ui, BottomRight);
+        ui.key(BottomLeft, Long, 0, &view());
+        assert_eq!(ui.page(), Some(Page::Essential));
+    }
+
+    #[test]
+    fn the_long_press_to_the_map_is_told_once_riding() {
+        let mut ui = Ui::new();
+        ui.end_splash();
+        ui.set_context(true, false, false, Effort::None);
+        press(&mut ui, BottomRight);
+        // not while the GNSS is searching nor during an automatic pause: their banner would hide it
+        let searching = View { gnss: Gnss::Searching { in_view: 3, progress: 10 }, ..view() };
+        ui.tick(0, Some(true), &searching);
+        let stopped = View { ride: RideView { auto_paused: true, ..view().ride }, ..view() };
+        ui.tick(1_000, Some(true), &stopped);
+        assert_ne!(ui.banner().map(|b| b.title), Some(MAP_TOLD));
+        ui.tick(2_000, Some(true), &view());
+        assert_eq!(ui.banner().map(|b| b.title), Some(MAP_TOLD));
+        // once a ride
+        ui.tick(2_000 + INFO_MS, Some(true), &view());
+        ui.tick(3_000 + INFO_MS, Some(true), &view());
+        assert!(ui.banner().is_none());
+        // without a route: never
+        let mut ui = Ui::new();
+        ui.end_splash();
+        press(&mut ui, BottomRight);
+        ui.tick(0, Some(true), &view());
+        assert!(ui.banner().is_none());
     }
 
     #[test]

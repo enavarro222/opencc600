@@ -70,15 +70,16 @@ current interface.
   mark (the colour of the physical keys) on the key's side.
 - In a menu, the select key names the action of the entry ("Reprendre", "Éteindre", "Ouvrir ›"); a chevron marks
   the entries that open a screen.
-- No hidden action. Two long presses only, both labelled: "⏻ Maintenir" on the home screen to switch off (and on),
-  and the **key lock** (to do): both bottom keys held together (~1 s) lock the keys during a ride and unlock them;
+- No hidden action. Three long presses only, all told on the screen: "⏻ Maintenir" on the home screen to switch off
+  (and on), the page key during a ride with a route to show the map at its closest zoom (at a crossing; a "Carte 50 m"
+  banner tells it once a ride, when it rolls with a fix), and the **key lock** (to do; it must not jump to the map): both bottom keys held together (~1 s) lock the keys during a ride and unlock them;
   a padlock in the top bar, any press shows "Verrouillé · maintiens les 2 boutons du bas", alerts and pages go on,
   not kept across a power off.
 - Irreversible actions go through a confirmation that says what will happen, confirmed with another key than the
   one that opened it. Abandoning a ride takes two, the keys swapped on the second (two presses out of habit erase
   nothing). A ride started by mistake (nothing recorded) is offered for erasing instead of saving.
-- Riding: up to 4 pages, picked automatically (below); bottom-left cycles them, top-left is the map's zoom on the
-  map, auto-scroll on / off elsewhere.
+- Riding: up to 4 pages, picked automatically (below); bottom-left cycles them (its label names the next page),
+  held it shows the map at its closest zoom; top-left is the map's zoom on the map, auto-scroll on / off elsewhere.
 - Top bar: the top key on the left in a fixed 100 px box, the clock in the middle ("GPS ✕" in its place while
   riding without a fix, the distance to the route when off it, two figures: "85m", "9,9km", "12km"), the Bluetooth
   rune while the phone's app is connected, the floppy disk while recording and the battery on the right. The clock

@@ -541,6 +541,8 @@ fn every_screen() {
     ui.key(Key::BottomRight, Press::Click, 0, &home);
     let riding = with_route(view(), true);
     ui.tick(0, Some(true), &riding);
+    save("route-map-hint", &ui, &riding, &ui::DAY);
+    ui.tick(ui::INFO_MS, Some(true), &riding); // past the long press hint
     for z in ["route-map-1km", "route-map-2km", "route-map-whole", "route-map-50m", "route-map-250m", "route-map-500m"] {
         save(z, &ui, &riding, &ui::DAY);
         if ui.zoom_m().is_none() {
@@ -873,6 +875,7 @@ fn climbs_page() {
             ui.set_context(true, true, false, ui::Effort::None);
             ui.key(Key::BottomRight, Press::Click, 0, &v);
             ui.tick(0, Some(true), &v);
+            ui.tick(ui::INFO_MS, Some(true), &v); // past the long press hint
             while ui.page() != Some(ui::Page::Climbs) {
                 ui.key(Key::BottomLeft, Press::Click, 0, &v);
             }
@@ -950,6 +953,7 @@ fn climbs_of_a_gpx() {
     let v = View { grade_pct: None, ..view() };
     ui.key(Key::BottomRight, Press::Click, 0, &v);
     ui.tick(0, Some(true), &v);
+    ui.tick(ui::INFO_MS, Some(true), &v); // past the long press hint
     while ui.page() != Some(ui::Page::Climbs) {
         ui.key(Key::BottomLeft, Press::Click, 0, &v);
     }
