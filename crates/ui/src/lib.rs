@@ -810,11 +810,18 @@ impl Held {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ui {
     screen: Screen,
-    /// Where the menus, the status and the confirmation go back to.
+    /// The screen the menu or pause menu, and the confirmations, were opened from: home, the ride, the pause or the
+    /// resume screen, never a screen reached through a menu. One slot, not a stack: a screen inside a menu that wrote
+    /// it would lose the way back up (the rides screen's contextual menu once made the menu go back to the rides
+    /// screen). The screens under a menu go back to a parent fixed by the tree (the contextual menu to the rides
+    /// screen, the scan to the sensors screen); only which menu is theirs is read from here.
     back: Screen,
     pages: Pages,
     page: u8,
+    /// The entry selected in the menu or the pause menu, kept while a screen opened from it is shown.
     item: u8,
+    /// The entry selected in a list under a menu: the sensors found by a scan, the ride's contextual menu.
+    list_item: u8,
     /// The role selected on the sensors screen, and paired on the scan screen.
     role: u8,
     /// On the sensors screen, the power meter's calibration entry (after the roles) is selected.
@@ -869,6 +876,7 @@ impl Ui {
             },
             page: 0,
             item: 0,
+            list_item: 0,
             role: 0,
             calibrate_row: false,
             charge_ms: 0,
@@ -1034,7 +1042,7 @@ impl Ui {
 
     /// On [`Screen::SensorScan`]: the entry selected, in the found sensors then "none" when the role is paired.
     pub fn scan_item(&self) -> u8 {
-        self.item
+        self.list_item
     }
 
     /// The entries of the scan screen: the sensors found, then "none" (forget) if the role has a sensor.
@@ -1126,7 +1134,12 @@ impl Ui {
         for (o, item) in out.iter_mut().zip(items.iter().flatten()) {
             *o = Some(*item);
         }
-        (out, self.item)
+        (out, self.menu_cursor())
+    }
+
+    /// The entry selected in the menu shown: the contextual menu has its own, the menu's kept under it.
+    fn menu_cursor(&self) -> u8 {
+        if self.screen == Screen::RideMenu { self.list_item } else { self.item }
     }
 
     pub fn key(&mut self, key: Key, press: Press, now_ms: u64, view: &View) -> Option<Command> {
@@ -1171,14 +1184,20 @@ impl Ui {
                 self.start_ride();
                 (Ride, Some(Command::Start))
             }
-            (Menu | PauseMenu | RideMenu, TopLeft, Click) => (self.back, None),
+            (RideMenu, TopLeft, Click) => (Rides, None),
+            (Menu | PauseMenu, TopLeft, Click) => (self.back, None),
             (Menu | PauseMenu | RideMenu, BottomLeft, Click) => {
                 let n = self.menu(view).0.iter().flatten().count() as u8;
-                self.item = (self.item + 1) % n.max(1);
+                let next = (self.menu_cursor() + 1) % n.max(1);
+                if self.screen == RideMenu {
+                    self.list_item = next;
+                } else {
+                    self.item = next;
+                }
                 (self.screen, None)
             }
             (Menu | PauseMenu | RideMenu, BottomRight, Click) => {
-                match self.menu(view).0[self.item as usize] {
+                match self.menu(view).0[self.menu_cursor() as usize] {
                     Some(Item::Resume) => {
                         self.start_ride();
                         (Ride, Some(Command::ResumeLast))
@@ -1220,7 +1239,7 @@ impl Ui {
             }
             (Sensors, BottomRight, Click) if self.calibrate_row => (Calibrate, None),
             (Sensors, BottomRight, Click) => {
-                self.item = 0;
+                self.list_item = 0;
                 (SensorScan, Some(Command::Scan(self.role())))
             }
             (SensorScan, TopLeft, Click) => (Sensors, Some(Command::StopScan)),
@@ -1237,16 +1256,16 @@ impl Ui {
             }
             (SensorScan, BottomLeft, Click) => {
                 let (found, forget) = self.scan_entries(view);
-                self.item = (self.item + 1) % (found + forget as u8).max(1);
+                self.list_item = (self.list_item + 1) % (found + forget as u8).max(1);
                 (SensorScan, None)
             }
             (SensorScan, BottomRight, Click) => match self.scan_entries(view) {
                 // a remote (paired again or not): its buttons learned next
-                (found, _) if self.item < found && self.role() == Role::Remote => {
-                    (RemoteLearn, Some(Command::Pair(Role::Remote, self.item)))
+                (found, _) if self.list_item < found && self.role() == Role::Remote => {
+                    (RemoteLearn, Some(Command::Pair(Role::Remote, self.list_item)))
                 }
-                (found, _) if self.item < found => (Sensors, Some(Command::Pair(self.role(), self.item))),
-                (found, true) if self.item == found => (Sensors, Some(Command::Forget(self.role()))),
+                (found, _) if self.list_item < found => (Sensors, Some(Command::Pair(self.role(), self.list_item))),
+                (found, true) if self.list_item == found => (Sensors, Some(Command::Forget(self.role()))),
                 _ => (SensorScan, None),
             },
             // a page changed or zoomed by hand stays a full interval before the next scroll
@@ -1314,9 +1333,9 @@ impl Ui {
                 self.start_ride();
                 (Ride, Some(Command::Start))
             }
+            // a menu under the menu: its own cursor, the way back left alone
             (Rides, BottomRight, Click) if view.rides.card.is_some_and(|c| c.resumable) => {
-                self.back = Rides;
-                self.item = 0;
+                self.list_item = 0;
                 (RideMenu, None)
             }
             (Rides, BottomRight, Click) if view.rides.card.is_some() => (ConfirmDelete, None),
@@ -2257,6 +2276,130 @@ mod tests {
         assert_eq!(ui.screen(), Screen::Rides);
         ui.key(TopLeft, Click, 0, &v);
         assert_eq!(ui.screen(), Screen::Menu);
+    }
+
+    /// Everything the menus can offer: a route set aside (an entry before the sensors), two rides the last of which
+    /// can be resumed, two sensors found, a ride auto-paused (its finish from the top left key).
+    fn full_view() -> View {
+        let found = Some(Found { name: Line::new(format_args!("H9")), rssi_dbm: -50, paired: false });
+        let mut v = View {
+            route_set_aside: true,
+            resumable: true,
+            rides: RidesView {
+                count: 2,
+                card: Some(RideCard { resumable: true, ..Default::default() }),
+                can_start: true,
+            },
+            ..view()
+        };
+        v.sensors.found[0] = found;
+        v.sensors.found[1] = found;
+        v.ride.auto_paused = true;
+        v
+    }
+
+    #[test]
+    fn back_from_the_last_rides_menu_goes_up_to_home() {
+        // seen on the device (2026-11-14): menu, rides, the last ride's menu, back, back: the menu went back to the
+        // rides screen, the contextual menu having taken the menu's way back
+        let v = full_view();
+        let mut ui = Ui::new();
+        let mut key = |k| {
+            ui.key(k, Click, 0, &v);
+            (ui.screen(), ui.menu(&v).0[ui.menu(&v).1 as usize])
+        };
+        assert_eq!(key(BottomLeft), (Screen::Menu, Some(Item::FollowRoute)));
+        key(BottomLeft);
+        assert_eq!(key(BottomLeft), (Screen::Menu, Some(Item::Rides)));
+        assert_eq!(key(BottomRight).0, Screen::Rides);
+        assert_eq!(key(BottomRight), (Screen::RideMenu, Some(Item::Resume)));
+        assert_eq!(key(BottomLeft), (Screen::RideMenu, Some(Item::Delete)));
+        assert_eq!(key(TopLeft).0, Screen::Rides);
+        // the menu as it was left, the rides still selected
+        assert_eq!(key(TopLeft), (Screen::Menu, Some(Item::Rides)));
+        assert_eq!(key(TopLeft).0, Screen::Home);
+    }
+
+    #[test]
+    fn back_from_a_scan_finds_the_menu_entry_it_came_from() {
+        // the scan's cursor was the menu's: back in the menu, another entry was selected
+        let v = full_view();
+        for top in [Screen::Home, Screen::Paused] {
+            let mut ui = Ui::new();
+            if top == Screen::Paused {
+                press(&mut ui, BottomRight);
+                press(&mut ui, BottomRight);
+                ui.key(TopLeft, Click, 0, &v);
+                assert_eq!(ui.screen(), Screen::PauseMenu);
+            } else {
+                ui.key(BottomLeft, Click, 0, &v);
+                ui.key(BottomLeft, Click, 0, &v);
+            }
+            let menu = ui.screen();
+            assert_eq!(ui.menu(&v).0[ui.menu(&v).1 as usize], Some(Item::Sensors));
+            let sensors_at = ui.menu(&v).1;
+            ui.key(BottomRight, Click, 0, &v);
+            assert_eq!(ui.key(BottomRight, Click, 0, &v), Some(Command::Scan(Role::HeartRate)));
+            ui.key(BottomLeft, Click, 0, &v);
+            assert_eq!(ui.scan_item(), 1);
+            assert_eq!(ui.key(TopLeft, Click, 0, &v), Some(Command::StopScan));
+            ui.key(TopLeft, Click, 0, &v);
+            assert_eq!((ui.screen(), ui.menu(&v).1), (menu, sensors_at), "from {top:?}");
+            ui.key(TopLeft, Click, 0, &v);
+            assert_eq!(ui.screen(), top);
+        }
+    }
+
+    /// Every screen reached through the keys from `start` (at most `DEPTH` clicks) without leaving for another of
+    /// `TOP`: the back key, again and again, takes it back to `start` and nowhere else.
+    fn back_leads_to(start: Ui, v: &View) {
+        const TOP: [Screen; 4] = [Screen::Home, Screen::Ride, Screen::Paused, Screen::Resume];
+        const DEPTH: usize = 9;
+        fn explore(ui: Ui, top: Screen, v: &View, path: &mut [Key; DEPTH], n: usize) {
+            for k in [TopLeft, BottomLeft, BottomRight] {
+                let mut next = ui;
+                next.key(k, Click, 0, v);
+                path[n] = k;
+                // left the tree (a ride started or resumed, finished, abandoned): the other start points cover it
+                if TOP.contains(&next.screen()) || next.screen() == Screen::Saved {
+                    continue;
+                }
+                let mut back = next;
+                let mut seen = [next.screen(); 8];
+                let mut presses = 0;
+                while back.screen() != top && presses < seen.len() - 1 {
+                    back.key(TopLeft, Click, 0, v);
+                    presses += 1;
+                    seen[presses] = back.screen();
+                }
+                let (keys, back_to) = (&path[..=n], &seen[..=presses]);
+                assert_eq!(back.screen(), top, "from {top:?} through {keys:?}, back: {back_to:?}");
+                let through = seen[..presses].iter().any(|s| TOP.contains(s));
+                assert!(!through, "from {top:?} through {keys:?}, back: {back_to:?}");
+                if n + 1 < DEPTH {
+                    explore(next, top, v, path, n + 1);
+                }
+            }
+        }
+        explore(start, start.screen(), v, &mut [TopLeft; DEPTH], 0);
+    }
+
+    #[test]
+    fn back_always_leads_up_to_where_the_menus_were_opened() {
+        let v = full_view();
+        let mut home = Ui::new();
+        home.tick(0, None, &v);
+        let mut ride = home;
+        press(&mut ride, BottomRight);
+        assert_eq!(ride.screen(), Screen::Ride);
+        let mut paused = ride;
+        press(&mut paused, BottomRight);
+        assert_eq!(paused.screen(), Screen::Paused);
+        let mut resume = Ui::new();
+        resume.found_paused_ride();
+        for start in [home, ride, paused, resume] {
+            back_leads_to(start, &v);
+        }
     }
 
     #[test]
