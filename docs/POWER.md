@@ -40,13 +40,147 @@ measurement unless marked so.
 - The GNSS output is trimmed to what we use (GGA, RMC, GSV every 5 s); the Airoha `$PAIRSAT` reports (~1.2 KB/s)
   are still sent and thrown away.
 - The nRF powers the GNSS: it can be left **off** after a power cycle (seen once) and comes back with a cold
-  start. The vendor parks the receiver in a low-power RTC mode with `$PAIR650,0` (c606-oss) instead of cutting
-  it, which keeps ephemerides for a fast hot start.
+  start. c606-oss parks the receiver in a low-power RTC mode with `$PAIR650,0` instead of cutting it, which
+  keeps ephemerides for a fast hot start. The CC600 vendor app does not: it cuts the receiver through the nRF
+  after 5 min of pause (see below).
 - The vendor keeps A-GNSS data in `/CONFIG/<t>_agnss.bin` (157 KB): assisted start = less time with the GNSS at
   full power before a fix.
 - The ambient light sensor works (`F1 04`, raw level ~1000 indoors at night): automatic backlight is possible.
 - The board temperature reads ~30 °C in a 20–22 °C room with USB plugged in and the CPU never sleeping: the
   heat is wasted energy, and a first rough indicator.
+
+## What the vendor firmware does
+
+Read in the vendor app (ota_1, `506_SE_V1.407`) with Ghidra on 2026-11-03, plus its own logs
+(`dump/vendor_files/LOG`). Addresses are in the ota_1 image as mapped; the Ghidra project is in
+`dump/vendor_ghidra/` (git-ignored).
+
+### CPU
+
+- **240 MHz, always.** `esp_clk_init` (`FUN_42002a04`) asks `rtc_clk_cpu_freq_mhz_to_config` for 240 MHz.
+- **No power management.** The image has no ESP-IDF power-management locks (`rtos0` / `rtos1`): the app is very
+  likely built without `CONFIG_PM_ENABLE`, so it has no clock scaling and no automatic light sleep.
+- **Several periodic wake-ups:**
+  - the UI task polls its event queue every 20 ms (`FUN_4208de28`);
+  - the LVGL tick is an esp_timer every **2 ms**;
+  - the screen/battery task runs every 100 ms.
+
+### Screen/battery task
+
+`FUN_420b32c8` runs every 100 ms, only in the normal running state. It reads 16 bytes of settings at
+offset 0x70 on every tick:
+
+| Offset | Setting | Unit / note |
+|---|---|---|
+| 0x70 | *PauseTimeOfIdle* | screen-off delay without a ride, s |
+| 0x72 | *AutoPowerOff* | s, at least 300 (`FUN_4200dcd0`) |
+| 0x74 | "long power" flag | no setter found |
+| 0x75 | *AutoTurnOffScreen* | on/off |
+| 0x76 | *AutoPowerOff* | on/off |
+| 0x77 | brightness | bits 0–6: level 0–100; bit 7: auto mode |
+| 0x78 | *PauseTimeOfRide* | screen-off delay during a pause, s |
+
+The phone app writes these settings (`FUN_420b59ac`, sync command 0x16, *AutoPowerOff* sent in minutes).
+
+### Backlight
+
+`FUN_420b2cec` drives levels 1–100 % through LEDC at `level × 0.7 × 1024 / 100`, so 100 % in the UI is
+**70 % PWM duty**. The level is at least 5 % when the screen comes on (`FUN_420b2c70`).
+
+*Auto(Light)* mode works like this:
+- target level = ambient light × K, clamped to 1–100;
+- K is learned when the user moves the slider in auto mode: K = chosen level / current light;
+- the target is computed every third tick (300 ms, the nRF light rate) and only acted on when it differs from the
+  current level by at least 3 points;
+- the level then ramps 0.4 point per tick (4 %/s) until it is within 0.1 of the target.
+
+### Screen off
+
+`FUN_420b301c` turns the screen off:
+- it sets the backlight to 0 and keeps the level for the wake-up (`FUN_420b30dc`);
+- it posts event 0x80 to the UI task (0x7F on wake).
+
+**The panel itself stays on:**
+- the vendor's ST7789 driver (an esp_lcd panel, `0x42038xxx`) never sends `SLPIN` (0x10). Its init sends
+  `SLPOUT`, ..., `INVON`, `DISPON` (`FUN_42038644`); it has a `DISPON`/`DISPOFF` entry (`FUN_42038904`), and
+  nothing was found calling it with off;
+- the LVGL flush callback (`FUN_420381ac`) draws whatever the screen state, through two 28.8 KB DMA buffers
+  (240 × 60 px).
+
+Whether a page stops refreshing on the 0x80 event is not known: the page handlers were not read.
+
+While the screen is off:
+- touch is not read (`FUN_42038598` checks the screen-off flag);
+- a key press only wakes the screen. The nRF key handler (`FUN_42043f88`) logs "Screen up clear for Key" and
+  does not pass the key to the UI.
+
+What turns the screen off:
+- **Long press on key 0 during a ride**: the screen goes off at once (`FUN_42043f88` → `FUN_420b301c`; the help
+  text reads *Top Button A: Long Press to Screen-off*). Without a ride, the same press opens *Power Off ?*
+  (UI event 0x2F).
+- *AutoTurnOffScreen* with *PauseTimeOfIdle*: no ride recording.
+- *AutoTurnOffScreen* with *PauseTimeOfRide*: ride paused (ride state `PAUSING`).
+- The "long power" flag: the screen goes off after **15 s**, and during a manual pause a speed above
+  **5 km/h** wakes it. Nothing found sets this flag, and no "longpower" line appears in the logs.
+
+Never while riding, apart from the long press. The user's three days of vendor logs have no "Screen off for …"
+line at all.
+
+### Auto power off
+
+- It counts only while no ride is recording (ride state `INIT`).
+- When the timer expires, the firmware wakes the screen and raises the power-off event (9, *Auto Power Off*).
+
+### Low battery
+
+`FUN_420b3110` acts on battery only, and resets when the charger is plugged in:
+- **≤ 19 %**: low-battery pop-up;
+- **≤ 9 %**: the same pop-up again;
+- **≤ 4 %**: power off (*Low Power Off*).
+
+The factory log of 2023 shows the sequence.
+
+### GNSS
+
+The receiver is switched through the nRF, by callbacks registered at start (`FUN_420b41f8` → `FUN_420ecec4`):
+
+| Function | nRF command | Action |
+|---|---|---|
+| `GpsOpen` (`FUN_420ed1ac` → `FUN_420b39e4`) | `E2 02 07 .. 01` | power on |
+| `GpsClose` (`FUN_420ed214` → `FUN_420b39d0`) | `E2 02 07 .. 00` | power off |
+| hard reset (`FUN_420b39f8`) | `E2 02 07 .. 02` | logged `GpsHdRst` |
+
+When it switches the receiver (ride state machine `FUN_42041cb0`):
+- **Off after more than 5 minutes of pause**: in `RIDE_STATE_PAUSING`, once a duration field of the ride data
+  (id 0x0D, +0x1C) passes 299 s, most likely the time spent paused. The extra check is a stub that always passes
+  (`FUN_421cfbf8` returns 0xFF).
+- **On again at the end of a ride** (`RIDE_STATE_ENDING` / `ENDWITHOUTFIT`), and probably when the ride
+  resumes (a third `GpsOpen` call at 0x42043ca3, not decompiled).
+- Both are skipped when a flag (byte 8 at 0x3FC9886C) is set: probably indoor rides.
+- **Otherwise on all the time**, with or without a ride. There is no auto power off during a ride, so the
+  receiver runs for the whole time the device is on.
+
+**No `$PAIR650` command in this firmware**: only its ack (`$PAIR001,650`) is parsed. The parking seen in
+c606-oss is not what the CC600 vendor app does. At start it sends EPO / A-GNSS (`$PAIR470`/`490`/`491`) and the
+time (`$PAIR590`).
+
+### BLE
+
+While a paired sensor is missing, it scans for 25 s about every 52 s (`StartBleScanManagement`, logs of
+2026-10-15 with the H9 strap away).
+
+### What this means for us
+
+- The vendor saves energy in only three ways: the backlight (70 % cap, auto, timeouts), the GNSS cut after 5 min
+  of pause, and auto power off. The CPU runs at 240 MHz without sleeping, the panel is never put to sleep, and
+  LVGL ticks every 2 ms. Our light sleep, clock scaling and `SLPIN` work would go beyond it.
+- Its 70 % PWM cap and its 5 % floor are worth copying, after we check that the panel is still readable. Our
+  backlight goes up to 100 % duty (`main.rs`, `set_duty(backlight)`), so at full brightness it draws up to ~40 %
+  more than the vendor's.
+- Its auto brightness learns K from the slider, which is a good idea for our `ui::light` curve.
+- Cutting the GNSS after a long pause is cheap to copy, but costs a restart on resume. With our A-GNSS work and a
+  parked receiver (`$PAIR650`) instead of a power cut, the restart could be a hot start.
+- A long press on key 0 during a ride to turn the screen off is a simple manual lever.
 
 ## How we measure
 
@@ -109,6 +243,14 @@ Each lever below gets an A/B measurement before it becomes a default. Results go
   direct sunlight? (PRODUCT.md, open questions)
 - Is the nRF power-on command every 5 s needed? (PRODUCT.md, open questions)
 - Which ESP32-S3 sleep mode is compatible with keeping both UART links and the BLE link alive.
+- Vendor app, still open:
+  - does a page stop refreshing when the screen is off (event 0x80 in the page handlers)?
+  - what sets the "long power" flag (settings byte 0x74)?
+  - is the ride data field that triggers the GNSS cut (id 0x0D, +0x1C) really the time spent paused?
+  - does a resume turn the GNSS back on (the `GpsOpen` call at 0x42043ca3)?
+
+  Cheapest check for the last two: a ride on the vendor firmware with a pause of more than 5 min, then read its
+  log for `GpsClose!` / `GpsOpen!`.
 
 ## Measurements
 

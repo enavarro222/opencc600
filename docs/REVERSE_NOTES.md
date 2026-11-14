@@ -311,15 +311,16 @@ Same framing, CRC and messages as the C606 documented by c606-oss, with these di
 - **Long time to first fix after a power cycle (ride of 2026-10-19)**: 0 satellites for 37 min with the device in
   a pocket outdoors, then 29 at once, still in the pocket. Likely a cold start (the nRF cut the receiver when
   unplugged) with the body attenuating the signal (acquisition needs a stronger signal than tracking). The vendor
-  parks the receiver (`$PAIR650`), gives A-GNSS data and probably the time (`$PAIR590`). To measure with
-  `tools/ttff.py`.
+  gives A-GNSS data and probably the time (`$PAIR590`). It does not park the receiver: it cuts it through the
+  nRF (POWER.md, *What the vendor firmware does*). To measure with `tools/ttff.py`.
 - **Vendor GNSS commands** (ota_1 strings; reply parser `FUN_420ec2b0`): restarts `$PAIR004`..`007`, `$PAIR020`
   (version, 6 chars kept), `$PAIR023`, `$PAIR382,0/1`, `$PAIR866,0,0,0`, `$PAIR867`, time `$PAIR590,`, and EPO:
   `$PAIR490,0` is sent with the log line `CloseEPOCSend` (end of an EPO upload), `$PAIR491` reads the EPO status
   (vendor logs: `PAIR491,1,0` and once `PAIR491,1,3`), `$PAIR470` lines are its data or status. The parser waits
-  for `PAIR001,650` (parking ack). **No position aiding command** in the strings (no `PAIR600`). The vendor logs
-  `GpsPthreadGetAgnssFileInfor:AgnssTimeOut!` at its last boots: its A-GNSS file had expired, so the vendor started
-  without EPO too; what it had more than us is the parking and the time.
+  for `PAIR001,650` (parking ack), but **no `$PAIR650` command is in the image** (checked 2026-11-03): the
+  parser is generic, the vendor never parks the receiver. **No position aiding command** in the strings (no
+  `PAIR600`). The vendor logs `GpsPthreadGetAgnssFileInfor:AgnssTimeOut!` at its last boots: its A-GNSS file
+  had expired, so the vendor started without EPO too; what it had more than us is the time.
 - Fixtures: `crates/gnss/tests/fixtures/` holds an anonymised 10 s capture (fake position, randomised satellite
   geometry). Raw captures contain the real position and stay in `dump/`.
 
