@@ -27,7 +27,7 @@ endif
 FIRMWARE_ELF := firmware/target/xtensa-esp32s3-none-elf/release/opencc600
 
 .PHONY: help firmware firmware-image flash demo site site-copy preview release prepare-release \
-	test coverage test-sim test-hil test-demo test-demo-e2e check
+	fmt fmt-check test coverage test-sim test-hil test-demo test-demo-e2e check
 
 help: ## Show common build and test targets
 	@awk 'BEGIN { FS = ":.*## " } /^[a-zA-Z0-9_-]+:.*## / { printf "%-18s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -78,6 +78,15 @@ prepare-release: ## Set release versions and lockfiles (VERSION=0.0.4; tracked t
 	@test -n "$(VERSION)" || { echo 'usage: make prepare-release VERSION=0.0.4' >&2; exit 2; }
 	python3 tools/prepare_release.py "$(VERSION)"
 
+# the firmware's rust-toolchain.toml asks for the esp toolchain: formatting needs only stable's rustfmt
+fmt: ## Format the Rust code (workspace and firmware)
+	cargo +stable fmt --all
+	cargo +stable fmt --manifest-path firmware/Cargo.toml
+
+fmt-check: ## Check the Rust code is formatted (workspace and firmware)
+	cargo +stable fmt --all --check
+	cargo +stable fmt --manifest-path firmware/Cargo.toml --check
+
 test: ## Run host Rust tests (no hardware)
 	@if [ -z "$${BINDGEN_EXTRA_CLANG_ARGS:-}" ] && [ -f "$$HOME/export-esp.sh" ]; then \
 		. "$$HOME/export-esp.sh" >/dev/null; \
@@ -115,4 +124,4 @@ test-demo: ## Test the demo page logic (Node.js, no firmware build)
 test-demo-e2e: site-copy ## Replay guided visits on the built browser demo (NAME=main by default)
 	uv run --with playwright==1.55.0 python3 tools/demo/check_tours.py --site "$(SITE_DIR)" --version "$(NAME)"
 
-check: test test-sim ## Run host and emulator tests (no physical device)
+check: fmt-check test test-sim ## Check the formatting, run host and emulator tests (no physical device)
