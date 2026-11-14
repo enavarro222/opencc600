@@ -51,8 +51,8 @@ impl Crc {
     #[must_use]
     pub fn update(mut self, data: &[u8]) -> Self {
         const TABLE: [u16; 16] = [
-            0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800,
-            0xB401, 0x5000, 0x9C01, 0x8801, 0x4400,
+            0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800, 0xB401, 0x5000,
+            0x9C01, 0x8801, 0x4400,
         ];
         for &b in data {
             let mut crc = self.0;
@@ -368,29 +368,19 @@ pub struct Record {
 pub fn semicircles(deg_e7: i32) -> i32 {
     let v = deg_e7 as i64 * (1i64 << 31);
     let d = 1_800_000_000i64;
-    (if v >= 0 {
-        (v + d / 2) / d
-    } else {
-        (v - d / 2) / d
-    }) as i32
+    (if v >= 0 { (v + d / 2) / d } else { (v - d / 2) / d }) as i32
 }
 
 /// Semicircles → degrees × 10⁷, rounded.
 pub fn from_semicircles(sc: i32) -> i32 {
     let v = sc as i64 * 1_800_000_000;
     let d = 1i64 << 31;
-    (if v >= 0 {
-        (v + d / 2) / d
-    } else {
-        (v - d / 2) / d
-    }) as i32
+    (if v >= 0 { (v + d / 2) / d } else { (v - d / 2) / d }) as i32
 }
 
 /// Decimetres → FIT `enhanced_altitude` (scale 5, offset 500 m): 0.2 m steps, rounded down.
 fn altitude(dm: i32) -> u32 {
-    (dm as i64 + 5000)
-        .div_euclid(2)
-        .clamp(0, u32::MAX as i64 - 1) as u32
+    (dm as i64 + 5000).div_euclid(2).clamp(0, u32::MAX as i64 - 1) as u32
 }
 
 fn valid<T: PartialEq>(v: T, invalid: T) -> Option<T> {
@@ -469,11 +459,7 @@ pub struct Totals {
 impl Totals {
     /// Average moving speed, mm/s.
     pub fn avg_speed_mm_s(&self) -> u32 {
-        if self.timer_ms == 0 {
-            0
-        } else {
-            (self.distance_cm as u64 * 10_000 / self.timer_ms as u64) as u32
-        }
+        if self.timer_ms == 0 { 0 } else { (self.distance_cm as u64 * 10_000 / self.timer_ms as u64) as u32 }
     }
 }
 

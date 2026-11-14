@@ -4,8 +4,8 @@
 use core::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use embassy_time::Instant;
-use embedded_graphics::mono_font::ascii::{FONT_6X10, FONT_10X20};
 use embedded_graphics::mono_font::MonoTextStyle;
+use embedded_graphics::mono_font::ascii::{FONT_6X10, FONT_10X20};
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{PrimitiveStyle, PrimitiveStyleBuilder, Rectangle};
@@ -35,18 +35,11 @@ pub(crate) static NIGHT: AtomicBool = AtomicBool::new(false);
 pub(crate) static BACKLIGHT: AtomicU8 = AtomicU8::new(0);
 
 pub(crate) fn theme() -> ui::Theme {
-    if NIGHT.load(Ordering::Relaxed) {
-        ui::NIGHT
-    } else {
-        ui::DAY
-    }
+    if NIGHT.load(Ordering::Relaxed) { ui::NIGHT } else { ui::DAY }
 }
 
 /// What the screens show (crates/ui).
-#[allow(
-    clippy::large_stack_frames,
-    reason = "the view (two altitude profiles) and the status, from main"
-)]
+#[allow(clippy::large_stack_frames, reason = "the view (two altitude profiles) and the status, from main")]
 pub(crate) fn view_of(s: &Status, ride: &RideInfo, resumable: bool) -> ui::View {
     let fix = s.fix;
     let altitude_dm = s.altimeter.altitude_dm();
@@ -79,7 +72,11 @@ pub(crate) fn view_of(s: &Status, ride: &RideInfo, resumable: bool) -> ui::View 
         // averaged over 3 s (the recording keeps the raw speed)
         speed_mm_s: SPEED_SHOWN.lock(|c| {
             let config = settings();
-            let min_speed = if config.auto_pause { (u32::from(config.auto_pause_kmh) * 1000).div_ceil(36) } else { recorder::MOVING_MM_S };
+            let min_speed = if config.auto_pause {
+                (u32::from(config.auto_pause_kmh) * 1000).div_ceil(36)
+            } else {
+                recorder::MOVING_MM_S
+            };
             let now = Instant::now().as_millis();
             let mut s = c.get();
             s.push(sensors.speed_mm_s.or(fix.filter(|f| f.valid).and_then(|f| f.speed_mm_s)), now);
@@ -144,15 +141,10 @@ pub(crate) fn draw_message(fb: &mut FrameBuffer, text: &str) {
         )
         .draw(fb)
         .unwrap();
-    Text::with_alignment(text, Point::new(120, 140), style, Alignment::Center)
-        .draw(fb)
-        .unwrap();
+    Text::with_alignment(text, Point::new(120, 140), style, Alignment::Center).draw(fb).unwrap();
 }
 
-#[allow(
-    clippy::large_stack_frames,
-    reason = "bring-up screen, called from main, ~1.5 KB"
-)]
+#[allow(clippy::large_stack_frames, reason = "bring-up screen, called from main, ~1.5 KB")]
 /// The bring-up values, in the content area of the status screen (between the key bars of crates/ui).
 pub(crate) fn draw_status(fb: &mut FrameBuffer, s: &Status, ride: Option<RideInfo>) {
     let label = MonoTextStyle::new(&FONT_6X10, theme().mute);
@@ -211,18 +203,14 @@ pub(crate) fn draw_status(fb: &mut FrameBuffer, s: &Status, ride: Option<RideInf
             "battery / charger status",
             format!(
                 "{} / {}",
-                s.battery
-                    .map_or_else(none, |(mv, pct)| format!("{pct}% {mv}mV")),
+                s.battery.map_or_else(none, |(mv, pct)| format!("{pct}% {mv}mV")),
                 s.charger.map_or_else(none, |c| format!("{c}"))
             ),
         ),
         (
             "nRF RTC (UTC)",
             s.rtc.map_or_else(none, |t| {
-                format!(
-                    "{:02}/{:02} {:02}:{:02}:{:02}",
-                    t.day, t.month, t.hour, t.minute, t.second
-                )
+                format!("{:02}/{:02} {:02}:{:02}:{:02}", t.day, t.month, t.hour, t.minute, t.second)
             }),
         ),
         (
@@ -249,9 +237,7 @@ pub(crate) fn draw_status(fb: &mut FrameBuffer, s: &Status, ride: Option<RideInf
                         (t % 100).abs() / 10,
                         p / 10_000,
                         p / 1000 % 10,
-                        s.altimeter
-                            .altitude_dm()
-                            .map_or_else(|| String::from("-"), |a| format!("{}m", a / 10))
+                        s.altimeter.altitude_dm().map_or_else(|| String::from("-"), |a| format!("{}m", a / 10))
                     )
                 },
             ),
@@ -278,36 +264,18 @@ pub(crate) fn draw_test_pattern(fb: &mut FrameBuffer) {
         .into_styled(PrimitiveStyle::with_stroke(Rgb565::WHITE, 1))
         .draw(fb)
         .unwrap();
-    Rectangle::new(Point::new(4, 4), Size::new(24, 24))
-        .into_styled(fill(Rgb565::RED))
-        .draw(fb)
-        .unwrap();
+    Rectangle::new(Point::new(4, 4), Size::new(24, 24)).into_styled(fill(Rgb565::RED)).draw(fb).unwrap();
 
-    let bars = [
-        Rgb565::RED,
-        Rgb565::GREEN,
-        Rgb565::BLUE,
-        Rgb565::WHITE,
-        Rgb565::YELLOW,
-        Rgb565::CYAN,
-    ];
+    let bars = [Rgb565::RED, Rgb565::GREEN, Rgb565::BLUE, Rgb565::WHITE, Rgb565::YELLOW, Rgb565::CYAN];
     for (i, c) in bars.into_iter().enumerate() {
-        Rectangle::new(Point::new(i as i32 * 40, 80), Size::new(40, 60))
-            .into_styled(fill(c))
-            .draw(fb)
-            .unwrap();
+        Rectangle::new(Point::new(i as i32 * 40, 80), Size::new(40, 60)).into_styled(fill(c)).draw(fb).unwrap();
     }
 
     // 32 steps per channel (green: 64 levels, sampled every other level)
     for step in 0..32u8 {
         let x = 8 + step as i32 * 7;
-        for (row, c) in [
-            Rgb565::new(step, 0, 0),
-            Rgb565::new(0, step * 2, 0),
-            Rgb565::new(0, 0, step),
-        ]
-        .into_iter()
-        .enumerate()
+        for (row, c) in
+            [Rgb565::new(step, 0, 0), Rgb565::new(0, step * 2, 0), Rgb565::new(0, 0, step)].into_iter().enumerate()
         {
             Rectangle::new(Point::new(x, 160 + row as i32 * 30), Size::new(7, 26))
                 .into_styled(fill(c))
@@ -317,12 +285,8 @@ pub(crate) fn draw_test_pattern(fb: &mut FrameBuffer) {
     }
 
     let text = MonoTextStyle::new(&FONT_10X20, Rgb565::WHITE);
-    Text::with_alignment("opencc600", Point::new(120, 60), text, Alignment::Center)
-        .draw(fb)
-        .unwrap();
-    Text::with_alignment("R G B W Y C", Point::new(120, 270), text, Alignment::Center)
-        .draw(fb)
-        .unwrap();
+    Text::with_alignment("opencc600", Point::new(120, 60), text, Alignment::Center).draw(fb).unwrap();
+    Text::with_alignment("R G B W Y C", Point::new(120, 270), text, Alignment::Center).draw(fb).unwrap();
 }
 
 /// Display timings, logged once at boot. Theory at 15 MHz, one pixel per clock: 76 800 px = 5.12 ms per frame.
@@ -342,28 +306,18 @@ pub(crate) fn bench(panel: &mut Panel, fb: &mut FrameBuffer) {
     for _ in 0..N {
         fb.clear(Rgb565::BLACK).unwrap();
     }
-    info!(
-        "bench framebuffer clear (PSRAM): {} us",
-        t.elapsed().as_micros() / N as u64
-    );
+    info!("bench framebuffer clear (PSRAM): {} us", t.elapsed().as_micros() / N as u64);
 
     let t = hal_time::Instant::now();
     for _ in 0..N {
         draw_test_pattern(fb);
     }
-    info!(
-        "bench draw test pattern (PSRAM): {} us",
-        t.elapsed().as_micros() / N as u64
-    );
+    info!("bench draw test pattern (PSRAM): {} us", t.elapsed().as_micros() / N as u64);
 
     panel.take_stats();
     let t = hal_time::Instant::now();
     for i in 0..N {
-        panel.clear(if i % 2 == 0 {
-            Rgb565::BLUE
-        } else {
-            Rgb565::BLACK
-        });
+        panel.clear(if i % 2 == 0 { Rgb565::BLUE } else { Rgb565::BLACK });
     }
     log("solid fill", t.elapsed(), panel.take_stats());
 

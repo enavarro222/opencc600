@@ -108,7 +108,8 @@ fn the_ble_m3_presses() {
     // the photo button is one press: its key and its tap together
     assert_eq!(p.len(), 32);
     // the photo button alternates
-    let keys: Vec<u32> = p.iter().filter_map(|(_, s)| if let Signature::Key(k) = s { Some(*k) } else { None }).collect();
+    let keys: Vec<u32> =
+        p.iter().filter_map(|(_, s)| if let Signature::Key(k) = s { Some(*k) } else { None }).collect();
     assert!(keys.windows(2).all(|w| w[0] != w[1]), "{keys:x?}");
 }
 

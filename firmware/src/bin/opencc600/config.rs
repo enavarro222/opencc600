@@ -40,10 +40,7 @@ pub(crate) fn follow_route(follow: bool) {
     SETTINGS_CHANGED.signal(());
 }
 
-#[allow(
-    clippy::large_stack_frames,
-    reason = "the file read in a 512-byte buffer, once at boot from main"
-)]
+#[allow(clippy::large_stack_frames, reason = "the file read in a 512-byte buffer, once at boot from main")]
 pub(crate) fn load_settings(fs: &Fs<'_>) -> settings::Settings {
     let path = littlefs2::path::PathBuf::try_from(SETTINGS_FILE).unwrap();
     match fs.read::<512>(&path) {

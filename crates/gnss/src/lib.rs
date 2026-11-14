@@ -46,14 +46,7 @@ impl LineReader {
             buf: [0; MAX_LINE],
             len: 0,
             in_line: false,
-            stats: Stats {
-                bytes: 0,
-                sentences: 0,
-                bad_checksum: 0,
-                cut: 0,
-                too_long: 0,
-                malformed: 0,
-            },
+            stats: Stats { bytes: 0, sentences: 0, bad_checksum: 0, cut: 0, too_long: 0, malformed: 0 },
         }
     }
 
@@ -103,9 +96,7 @@ fn check<'a>(line: &'a [u8], stats: &mut Stats) -> Option<&'a str> {
             return None;
         }
     };
-    let want = core::str::from_utf8(&line[star + 1..])
-        .ok()
-        .and_then(|h| u8::from_str_radix(h, 16).ok());
+    let want = core::str::from_utf8(&line[star + 1..]).ok().and_then(|h| u8::from_str_radix(h, 16).ok());
     if want != Some(checksum(&line[..star])) {
         stats.bad_checksum += 1;
         return None;

@@ -39,10 +39,7 @@ const BAR_LEFT: i32 = 104;
 const BAR_RIGHT: i32 = 136;
 
 /// Where the firmware draws the [`Screen::Status`] values.
-pub const CONTENT: Rectangle = Rectangle::new(
-    Point::new(0, TOP + 1),
-    Size::new(W as u32, (BOTTOM - TOP - 1) as u32),
-);
+pub const CONTENT: Rectangle = Rectangle::new(Point::new(0, TOP + 1), Size::new(W as u32, (BOTTOM - TOP - 1) as u32));
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Theme {
@@ -81,11 +78,7 @@ const fn rgb(hex: u32) -> Rgb565 {
     const fn c(v: u32, bits: u32) -> u8 {
         ((v * ((1 << bits) - 1) + 127) / 255) as u8
     }
-    Rgb565::new(
-        c(hex >> 16 & 0xff, 5),
-        c(hex >> 8 & 0xff, 6),
-        c(hex & 0xff, 5),
-    )
+    Rgb565::new(c(hex >> 16 & 0xff, 5), c(hex >> 8 & 0xff, 6), c(hex & 0xff, 5))
 }
 
 const KINDS: [(Rgb565, Rgb565); 4] = [
@@ -117,8 +110,18 @@ pub const DAY: Theme = Theme {
     done: rgb(0x9A9A9A),
     // forest, water, residential, contour, major contour, stream, river, path, track, service, minor, major
     map: [
-        rgb(0xDDEBD3), rgb(0xC6DDF2), rgb(0xEEEDEA), rgb(0xE3CDB8), rgb(0xC9A585), rgb(0x9CC3E6),
-        rgb(0x7FB0DE), rgb(0x9E9E9E), rgb(0x8F8676), rgb(0xBDBDBD), rgb(0x9C9C9C), rgb(0x7A7A7A),
+        rgb(0xDDEBD3),
+        rgb(0xC6DDF2),
+        rgb(0xEEEDEA),
+        rgb(0xE3CDB8),
+        rgb(0xC9A585),
+        rgb(0x9CC3E6),
+        rgb(0x7FB0DE),
+        rgb(0x9E9E9E),
+        rgb(0x8F8676),
+        rgb(0xBDBDBD),
+        rgb(0x9C9C9C),
+        rgb(0x7A7A7A),
     ],
     kinds: KINDS,
 };
@@ -144,8 +147,18 @@ pub const NIGHT: Theme = Theme {
     route: rgb(0xFF7A45),
     done: rgb(0x5A5A5E),
     map: [
-        rgb(0x14261A), rgb(0x13283F), rgb(0x1C1C1E), rgb(0x3A2F25), rgb(0x5A4636), rgb(0x285A8A),
-        rgb(0x2F6DA8), rgb(0x666666), rgb(0x7D735F), rgb(0x4A4A4A), rgb(0x727272), rgb(0x9A9A9A),
+        rgb(0x14261A),
+        rgb(0x13283F),
+        rgb(0x1C1C1E),
+        rgb(0x3A2F25),
+        rgb(0x5A4636),
+        rgb(0x285A8A),
+        rgb(0x2F6DA8),
+        rgb(0x666666),
+        rgb(0x7D735F),
+        rgb(0x4A4A4A),
+        rgb(0x727272),
+        rgb(0x9A9A9A),
     ],
     kinds: KINDS,
 };
@@ -301,12 +314,7 @@ pub(crate) fn distance(dm: u32) -> Fmt {
 }
 
 fn duration(s: u32) -> Fmt {
-    Fmt::new(format_args!(
-        "{}:{:02}:{:02}",
-        s / 3600,
-        s / 60 % 60,
-        s % 60
-    ))
+    Fmt::new(format_args!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60))
 }
 
 fn int<T: core::fmt::Display>(v: Option<T>) -> Fmt {
@@ -345,8 +353,6 @@ fn char_str(c: char, buf: &mut [u8; 4]) -> &str {
 pub(crate) fn rect(x0: i32, y0: i32, x1: i32, y1: i32) -> Rectangle {
     Rectangle::with_corners(Point::new(x0, y0), Point::new(x1, y1))
 }
-
-
 
 #[cfg(test)]
 mod tests {

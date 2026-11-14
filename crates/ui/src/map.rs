@@ -125,8 +125,10 @@ fn global<D: DrawTarget<Color = Rgb565>>(
     let (ux, _) = route.project(info.lat0_e7, info.lon0_e7 + 10_000);
     let (_, uy) = route.project(info.lat0_e7 + 10_000, info.lon0_e7);
     let reach = 400.0 / view.scale;
-    let lon = info.lon0_e7 as f32 / 10_000_000.0 * atlas.scale as f32 + view.origin.0 / ux.max(1) as f32 * units_per_step;
-    let lat = info.lat0_e7 as f32 / 10_000_000.0 * atlas.scale as f32 + view.origin.1 / uy.max(1) as f32 * units_per_step;
+    let lon =
+        info.lon0_e7 as f32 / 10_000_000.0 * atlas.scale as f32 + view.origin.0 / ux.max(1) as f32 * units_per_step;
+    let lat =
+        info.lat0_e7 as f32 / 10_000_000.0 * atlas.scale as f32 + view.origin.1 / uy.max(1) as f32 * units_per_step;
     let dx = reach / ux.max(1) as f32 * units_per_step + 2.0;
     let dy = reach / uy.max(1) as f32 * units_per_step + 2.0;
     let bbox = [(lon - dx) as i32, (lat - dy) as i32, (lon + dx) as i32, (lat + dy) as i32];
@@ -303,8 +305,18 @@ impl Transform {
 
 /// Line widths (pixels) and dashes (pixels on, off; 0: solid) of the map's classes ([`class`]); the areas have none.
 const STYLE: [(u8, u8, u8); class::COUNT] = [
-    (0, 0, 0), (0, 0, 0), (0, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0),
-    (2, 0, 0), (1, 2, 2), (1, 4, 3), (1, 0, 0), (2, 0, 0), (3, 0, 0),
+    (0, 0, 0),
+    (0, 0, 0),
+    (0, 0, 0),
+    (1, 0, 0),
+    (1, 0, 0),
+    (1, 0, 0),
+    (2, 0, 0),
+    (1, 2, 2),
+    (1, 4, 3),
+    (1, 0, 0),
+    (2, 0, 0),
+    (3, 0, 0),
 ];
 /// From this zoom out, the finest lines are left out around the rider.
 const FINE_UNTIL_M: u32 = 2000;

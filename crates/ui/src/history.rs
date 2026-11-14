@@ -155,10 +155,7 @@ impl History {
 
     /// The whole ride, at most [`PROFILE`] points.
     pub fn whole(&self) -> Profile {
-        let mut p = Profile {
-            points: self.whole,
-            len: self.whole_len as u8,
-        };
+        let mut p = Profile { points: self.whole, len: self.whole_len as u8 };
         p.points[self.whole_len..].fill(0);
         p
     }
@@ -261,11 +258,7 @@ mod tests {
         assert_eq!(*recent.points().last().unwrap(), 230);
         assert_eq!(recent.points()[0], 230 - PROFILE as i16 + 1);
         let whole = h.whole();
-        assert!(
-            whole.len as usize > PROFILE / 2 && whole.len as usize <= PROFILE,
-            "{}",
-            whole.len
-        );
+        assert!(whole.len as usize > PROFILE / 2 && whole.len as usize <= PROFILE, "{}", whole.len);
         // it starts at the start and goes in equal steps
         assert_eq!(whole.points()[0], 0);
         let step = whole.points()[1] - whole.points()[0];

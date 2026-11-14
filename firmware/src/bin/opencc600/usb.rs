@@ -10,8 +10,8 @@ use embassy_time::{Duration, Instant, Timer};
 use esp_hal::usb::usb_serial_jtag::UsbSerialJtagRx;
 use log::{info, warn};
 use nrf_link::{RtcTime, command};
-use opencc600_firmware::{ant, ble};
 use opencc600_firmware::storage;
+use opencc600_firmware::{ant, ble};
 use ride_store::room;
 use status::Status;
 use test_hook::Command;
@@ -21,19 +21,18 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::config::{SETTINGS, SETTINGS_CHANGED, settings};
-use crate::{Fs, STATUS, STATUS_CHANGED};
 use crate::nrf::{NRF_COMMANDS, NRF_KEYS, SOUND_ON, log_key};
 use crate::receiver::{GNSS_POWER_LOST, GNSS_REQUESTS, GnssRequest, SIM_FIX_AT, sim_fix_active};
 use crate::route_file::{ROUTE_MAX, ROUTE_RECEIVED};
 use crate::screen::{BACKLIGHT, NIGHT};
+use crate::{Fs, STATUS, STATUS_CHANGED};
 
 /// An ambient light level from USB (`light <raw>`), in place of the sensor's for the automatic backlight, until
 /// `light off` or a reset.
 pub(crate) static SIM_LIGHT: Mutex<CriticalSectionRawMutex, Cell<Option<u16>>> = Mutex::new(Cell::new(None));
 
 /// A route being received over USB.
-pub(crate) static ROUTE_RX: Mutex<CriticalSectionRawMutex, RefCell<Option<Vec<u8>>>> =
-    Mutex::new(RefCell::new(None));
+pub(crate) static ROUTE_RX: Mutex<CriticalSectionRawMutex, RefCell<Option<Vec<u8>>>> = Mutex::new(RefCell::new(None));
 
 /// The test hook asks for the map benchmark.
 pub(crate) static BENCH_MAP: Signal<CriticalSectionRawMutex, ()> = Signal::new();
@@ -121,10 +120,7 @@ pub(crate) static SHOWN_RIDE: AtomicU32 = AtomicU32::new(0);
 
 /// The test hook: the commands typed on the USB serial port (crates/test-hook).
 #[embassy_executor::task]
-#[allow(
-    clippy::large_stack_frames,
-    reason = "task future: line buffer, statically allocated by embassy"
-)]
+#[allow(clippy::large_stack_frames, reason = "task future: line buffer, statically allocated by embassy")]
 pub(crate) async fn usb_keys(mut rx: UsbSerialJtagRx<'static, esp_hal::Blocking>) {
     // room for `route data` and 100 bytes in hex, after a sequence number
     let mut line = [0u8; 256];
@@ -248,9 +244,7 @@ pub(crate) async fn usb_keys(mut rx: UsbSerialJtagRx<'static, esp_hal::Blocking>
                     }
                     Some(Command::RouteData(data)) => {
                         let ok = ROUTE_RX.lock(|r| match r.borrow_mut().as_mut() {
-                            Some(buf) if buf.len() + data.len() / 2 <= ROUTE_MAX => {
-                                test_hook::unhex(data, buf)
-                            }
+                            Some(buf) if buf.len() + data.len() / 2 <= ROUTE_MAX => test_hook::unhex(data, buf),
                             _ => false,
                         });
                         if !ok {

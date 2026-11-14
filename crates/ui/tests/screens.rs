@@ -46,10 +46,7 @@ impl DrawTarget for Fb {
     type Color = Rgb565;
     type Error = core::convert::Infallible;
 
-    fn draw_iter<I: IntoIterator<Item = Pixel<Rgb565>>>(
-        &mut self,
-        pixels: I,
-    ) -> Result<(), Self::Error> {
+    fn draw_iter<I: IntoIterator<Item = Pixel<Rgb565>>>(&mut self, pixels: I) -> Result<(), Self::Error> {
         for Pixel(p, c) in pixels {
             if (0..self.w as i32).contains(&p.x) && (0..self.h as i32).contains(&p.y) {
                 self.px[(p.y as u32 * self.w + p.x as u32) as usize] = c;
@@ -103,9 +100,7 @@ fn view() -> View {
             max_heart_rate: None,
         },
         recent: profile(50, |i| 5_700 + (i as i16 * 9) + ((i as i16 * 7) % 23) * 4),
-        whole: profile(50, |i| {
-            4_000 + ((i as f32 / 5.0).sin() * 900.0) as i16 + i as i16 * 20
-        }),
+        whole: profile(50, |i| 4_000 + ((i as f32 / 5.0).sin() * 900.0) as i16 + i as i16 * 20),
         rides_stored: Some(2),
         record_hours: Some(58),
         saving: false,
@@ -158,8 +153,18 @@ fn the_permanent_atlas_draws_under_the_corridor_and_route_in_both_themes() {
         "France",
         &[
             Feature { class: atlas::ROAD, level: 0, label: String::new(), points: vec![(2040, 43520), (2380, 43650)] },
-            Feature { class: atlas::DEPARTMENT, level: 0, label: String::new(), points: vec![(2100, 43480), (2200, 43700)] },
-            Feature { class: atlas::LAKE, level: 0, label: String::new(), points: vec![(2250, 43640), (2280, 43660), (2300, 43630), (2250, 43640)] },
+            Feature {
+                class: atlas::DEPARTMENT,
+                level: 0,
+                label: String::new(),
+                points: vec![(2100, 43480), (2200, 43700)],
+            },
+            Feature {
+                class: atlas::LAKE,
+                level: 0,
+                label: String::new(),
+                points: vec![(2250, 43640), (2280, 43660), (2300, 43630), (2250, 43640)],
+            },
             Feature { class: atlas::RIVER, level: 0, label: String::new(), points: vec![(2050, 43620), (2300, 43450)] },
             Feature { class: atlas::CITY, level: 0, label: "Ville".into(), points: vec![(2180, 43580)] },
         ],
@@ -212,18 +217,39 @@ fn the_permanent_atlas_draws_under_the_corridor_and_route_in_both_themes() {
         shown.png(name);
     }
     // At riding zoom, metre-scale geographic roads remain useful without a corridor.
-    let precise_data = atlas::build::encode_precise("Local", &[
-        Feature { class: atlas::MINOR, level: 0, label: String::new(), points: vec![(217900, 4358050), (218100, 4358050)] },
-        Feature { class: atlas::PATH, level: 0, label: String::new(), points: vec![(217900, 4358055), (218100, 4358055)] },
-        Feature { class: atlas::STREAM, level: 0, label: String::new(), points: vec![(217970, 4357950), (217970, 4358150)] },
-        Feature { class: atlas::CITY, level: 0, label: "Bourg".into(), points: vec![(218050, 4358100)] },
-    ]).unwrap();
+    let precise_data = atlas::build::encode_precise(
+        "Local",
+        &[
+            Feature {
+                class: atlas::MINOR,
+                level: 0,
+                label: String::new(),
+                points: vec![(217900, 4358050), (218100, 4358050)],
+            },
+            Feature {
+                class: atlas::PATH,
+                level: 0,
+                label: String::new(),
+                points: vec![(217900, 4358055), (218100, 4358055)],
+            },
+            Feature {
+                class: atlas::STREAM,
+                level: 0,
+                label: String::new(),
+                points: vec![(217970, 4357950), (217970, 4358150)],
+            },
+            Feature { class: atlas::CITY, level: 0, label: "Bourg".into(), points: vec![(218050, 4358100)] },
+        ],
+    )
+    .unwrap();
     let precise = atlas::Atlas::parse(&precise_data).unwrap();
     let mut close = v;
     close.route.as_mut().unwrap().me = Some(route.project(435_800_000, 21_800_000));
     close.route.as_mut().unwrap().heading_cdeg = Some(0);
     for _ in 0..ui::ZOOM_STEPS {
-        if ui.zoom_m() == Some(100) { break; }
+        if ui.zoom_m() == Some(100) {
+            break;
+        }
         ui.key(ui::Key::TopLeft, ui::Press::Click, 0, &close);
     }
     assert_eq!(ui.zoom_m(), Some(100));
@@ -232,7 +258,7 @@ fn the_permanent_atlas_draws_under_the_corridor_and_route_in_both_themes() {
         ui::draw(&mut base, &ui, &close, Some(&route), None, &theme).unwrap();
         let mut shown = Fb::new(240, 320, theme.bg);
         ui::draw_with_atlas(&mut shown, &ui, &close, Some(&route), None, Some(&precise), &theme).unwrap();
-        assert!(shown.px.iter().zip(&base.px).any(|(a,b)| a != b), "precise geometry is visible at 100 m zoom");
+        assert!(shown.px.iter().zip(&base.px).any(|(a, b)| a != b), "precise geometry is visible at 100 m zoom");
         assert_eq!(&shown.px[..240 * 31], &base.px[..240 * 31]);
         assert_eq!(&shown.px[240 * 279..], &base.px[240 * 279..]);
         shown.png(name);
@@ -245,37 +271,78 @@ fn global_streets_and_water_remain_visible_with_a_corridor_at_every_riding_zoom(
     let file = test_route();
     let route = route::Route::parse(&file).unwrap();
     let features = [
-        Feature { class: atlas::MINOR, level: 0, label: String::new(), points: vec![(203000, 4346020), (207000, 4346020)] },
-        Feature { class: atlas::STREAM, level: 0, label: String::new(), points: vec![(204900, 4344000), (204900, 4350000)] },
+        Feature {
+            class: atlas::MINOR,
+            level: 0,
+            label: String::new(),
+            points: vec![(203000, 4346020), (207000, 4346020)],
+        },
+        Feature {
+            class: atlas::STREAM,
+            level: 0,
+            label: String::new(),
+            points: vec![(204900, 4344000), (204900, 4350000)],
+        },
     ];
     let precise = atlas::build::encode_precise("Local", &features).unwrap();
     let base = atlas::build::encode("Base", &[]).unwrap();
-    let regional = atlas::build::compile(&base, "Region", [200000, 4340000, 210000, 4350000], &features, 250.0).unwrap();
-    let legacy_features: Vec<_> = features.iter().map(|f| Feature {
-        class: if f.class == atlas::MINOR { atlas::ROAD } else { atlas::RIVER }, level: 0, label: String::new(),
-        points: f.points.iter().map(|&(x, y)| (x / 100, y / 100)).collect(),
-    }).collect();
+    let regional =
+        atlas::build::compile(&base, "Region", [200000, 4340000, 210000, 4350000], &features, 250.0).unwrap();
+    let legacy_features: Vec<_> = features
+        .iter()
+        .map(|f| Feature {
+            class: if f.class == atlas::MINOR { atlas::ROAD } else { atlas::RIVER },
+            level: 0,
+            label: String::new(),
+            points: f.points.iter().map(|&(x, y)| (x / 100, y / 100)).collect(),
+        })
+        .collect();
     let legacy = atlas::build::encode("Included", &legacy_features).unwrap();
-    let corridor_file = route::build_map(&file, &[route::MapFeature {
-        class: route::map::class::FOREST,
-        points: vec![(434_590_000, 20_480_000), (434_610_000, 20_480_000),
-            (434_610_000, 20_500_000), (434_590_000, 20_500_000), (434_590_000, 20_480_000)],
-    }, route::MapFeature {
-        class: route::map::class::MAJOR,
-        points: vec![(434_585_000, 20_515_000), (434_625_000, 20_515_000)],
-    }], 1000.0).0;
+    let corridor_file = route::build_map(
+        &file,
+        &[
+            route::MapFeature {
+                class: route::map::class::FOREST,
+                points: vec![
+                    (434_590_000, 20_480_000),
+                    (434_610_000, 20_480_000),
+                    (434_610_000, 20_500_000),
+                    (434_590_000, 20_500_000),
+                    (434_590_000, 20_480_000),
+                ],
+            },
+            route::MapFeature {
+                class: route::map::class::MAJOR,
+                points: vec![(434_585_000, 20_515_000), (434_625_000, 20_515_000)],
+            },
+        ],
+        1000.0,
+    )
+    .0;
     let corridor = route::map::Map::parse(&corridor_file).unwrap();
-    let v = View { route: Some(ui::RouteView {
-        name: Line::new(format_args!("Compose")), length_dm: route.info.length_dm, ascent_m: route.info.ascent_m,
-        me: Some(route.project(434_600_000, 20_500_000)), heading_cdeg: Some(0), progress: None,
-    }), ..view() };
+    let v = View {
+        route: Some(ui::RouteView {
+            name: Line::new(format_args!("Compose")),
+            length_dm: route.info.length_dm,
+            ascent_m: route.info.ascent_m,
+            me: Some(route.project(434_600_000, 20_500_000)),
+            heading_cdeg: Some(0),
+            progress: None,
+        }),
+        ..view()
+    };
     let mut ui = Ui::new();
     ui.set_context(true, false, false, ui::Effort::None);
     ui.key(Key::BottomRight, Press::Click, 0, &v);
     for zoom in ui::ZOOMS_M.into_iter().map(Some).chain(core::iter::once(None)) {
-        while ui.zoom_m() != zoom { ui.key(Key::TopLeft, Press::Click, 0, &v); }
-        for (bytes, kind, street) in [(&precise, "precise", route::map::class::MINOR),
-            (&regional, "regional", route::map::class::MINOR), (&legacy, "included", route::map::class::MAJOR)] {
+        while ui.zoom_m() != zoom {
+            ui.key(Key::TopLeft, Press::Click, 0, &v);
+        }
+        for (bytes, kind, street) in [
+            (&precise, "precise", route::map::class::MINOR),
+            (&regional, "regional", route::map::class::MINOR),
+            (&legacy, "included", route::map::class::MAJOR),
+        ] {
             let atlas = atlas::Atlas::parse(bytes).unwrap();
             for (theme, suffix) in [(ui::DAY, "day"), (ui::NIGHT, "night")] {
                 let mut baseline = Fb::new(240, 320, theme.bg);
@@ -284,8 +351,10 @@ fn global_streets_and_water_remain_visible_with_a_corridor_at_every_riding_zoom(
                 ui::draw_with_atlas(&mut shown, &ui, &v, Some(&route), Some(&corridor), Some(&atlas), &theme).unwrap();
                 for class in [street, route::map::class::RIVER] {
                     let color = theme.map[class as usize];
-                    assert!(shown.px.iter().zip(&baseline.px).any(|(&a, &b)| a == color && b != color),
-                        "{kind} class {class} is missing at {zoom:?} ({suffix}) with a corridor installed");
+                    assert!(
+                        shown.px.iter().zip(&baseline.px).any(|(&a, &b)| a == color && b != color),
+                        "{kind} class {class} is missing at {zoom:?} ({suffix}) with a corridor installed"
+                    );
                 }
                 for (i, &color) in baseline.px.iter().enumerate() {
                     if color == theme.route || color == theme.map[route::map::class::MAJOR as usize] {
@@ -361,22 +430,13 @@ fn every_screen() {
     use Key::*;
     for (theme, suffix) in [(ui::DAY, ""), (ui::NIGHT, "-night")] {
         let v = view();
-        let home = View {
-            clock: Some((8, 47)),
-            ..v
-        };
+        let home = View { clock: Some((8, 47)), ..v };
         let mut ui = Ui::new();
         let shot = |ui: &Ui, v: &View, name: &str| save(&format!("{name}{suffix}"), ui, v, &theme);
         let key = |ui: &mut Ui, k: Key| {
             ui.key(k, Press::Click, 0, &v);
         };
-        let searching = View {
-            gnss: Gnss::Searching {
-                in_view: 5,
-                progress: 10,
-            },
-            ..home
-        };
+        let searching = View { gnss: Gnss::Searching { in_view: 5, progress: 10 }, ..home };
         shot(&ui, &searching, "home-search");
         shot(&ui, &home, "home");
         shot(&ui, &View { phone: true, ..home }, "home-phone");
@@ -405,11 +465,8 @@ fn every_screen() {
         let mut rides = Ui::new();
         rides.make_room();
         shot(&rides, &full, "rides-making-room");
-        let room = View {
-            record_hours: Some(3),
-            rides: ui::RidesView { can_start: true, count: 13, ..full.rides },
-            ..full
-        };
+        let room =
+            View { record_hours: Some(3), rides: ui::RidesView { can_start: true, count: 13, ..full.rides }, ..full };
         shot(&rides, &room, "rides-room-made");
         let mut rides = Ui::new();
         let listed = View { record_hours: Some(41), rides: ui::RidesView { card: Some(card), ..full.rides }, ..home };
@@ -425,7 +482,10 @@ fn every_screen() {
         menu.key(Key::BottomRight, Press::Click, 0, &listed);
         shot(&menu, &listed, "rides-confirm-delete");
         // the last ride, still resumable: its actions
-        let last = View { rides: ui::RidesView { card: Some(ui::RideCard { resumable: true, ..card }), ..listed.rides }, ..listed };
+        let last = View {
+            rides: ui::RidesView { card: Some(ui::RideCard { resumable: true, ..card }), ..listed.rides },
+            ..listed
+        };
         shot(&actions, &last, "rides-last");
         actions.key(Key::BottomRight, Press::Click, 0, &last);
         assert_eq!(actions.screen(), ui::Screen::RideMenu);
@@ -453,13 +513,7 @@ fn every_screen() {
         key(&mut ui, BottomLeft);
         shot(&ui, &v, "ride-page2");
         key(&mut ui, BottomLeft);
-        let lost = View {
-            gnss: Gnss::Searching {
-                in_view: 3,
-                progress: 0,
-            },
-            ..v
-        };
+        let lost = View { gnss: Gnss::Searching { in_view: 3, progress: 0 }, ..v };
         ui.tick(1, Some(true), &lost);
         shot(&ui, &lost, "ride-gps-lost");
         ui.tick(2, Some(true), &v);
@@ -524,11 +578,7 @@ fn every_screen() {
         scroll.key(TopLeft, Press::Click, 0, &v);
         shot(&scroll, &v, "ride-scrolling");
         let mut info = Ui::new();
-        info.inform(
-            "Pas encore l'heure",
-            Line::new(format_args!("Attends le GPS")),
-            0,
-        );
+        info.inform("Pas encore l'heure", Line::new(format_args!("Attends le GPS")), 0);
         shot(&info, &home, "home-info");
         // a file coming from the app: the arrow and the bar of what is done
         let mut receiving = Ui::new();
@@ -545,7 +595,8 @@ fn every_screen() {
     ui.tick(0, Some(true), &riding);
     save("route-map-hint", &ui, &riding, &ui::DAY);
     ui.tick(ui::INFO_MS, Some(true), &riding); // past the long press hint
-    for z in ["route-map-1km", "route-map-2km", "route-map-whole", "route-map-50m", "route-map-250m", "route-map-500m"] {
+    for z in ["route-map-1km", "route-map-2km", "route-map-whole", "route-map-50m", "route-map-250m", "route-map-500m"]
+    {
         save(z, &ui, &riding, &ui::DAY);
         if ui.zoom_m().is_none() {
             save("route-map-whole-night", &ui, &riding, &ui::NIGHT);
@@ -656,18 +707,9 @@ fn every_screen() {
     save("empty-home", &ui, &empty, &ui::DAY);
     ui.key(Key::BottomRight, Press::Click, 0, &empty);
     save("empty-ride", &ui, &empty, &ui::DAY);
-    let slow = View {
-        speed_mm_s: Some(2_722),
-        battery_pct: Some(9),
-        heart_rate: Some(142),
-        ..view()
-    };
+    let slow = View { speed_mm_s: Some(2_722), battery_pct: Some(9), heart_rate: Some(142), ..view() };
     save("ride-slow-hr", &ui, &slow, &ui::DAY);
-    let charging = View {
-        battery_pct: Some(64),
-        plugged: true,
-        ..view()
-    };
+    let charging = View { battery_pct: Some(64), plugged: true, ..view() };
     save("ride-charging", &ui, &charging, &ui::DAY);
     save("ride-charging-night", &ui, &charging, &ui::NIGHT);
 }
@@ -684,13 +726,19 @@ fn effort_pages() {
         power_3s_w: Some(215),
         ftp_w: 230,
         hr_max: 185,
-        sensors: Sensors { roles: [row("H9Z 12381"), SensorRow::default(), row("Assioma"), SensorRow::default()], ..Default::default() },
+        sensors: Sensors {
+            roles: [row("H9Z 12381"), SensorRow::default(), row("Assioma"), SensorRow::default()],
+            ..Default::default()
+        },
         ride: RideView { avg_power_w: Some(198), avg_heart_rate: Some(136), max_heart_rate: Some(171), ..view().ride },
         ..view()
     };
     let power_only = View {
         heart_rate: None,
-        sensors: Sensors { roles: [SensorRow::default(), SensorRow::default(), row("Assioma"), SensorRow::default()], ..Default::default() },
+        sensors: Sensors {
+            roles: [SensorRow::default(), SensorRow::default(), row("Assioma"), SensorRow::default()],
+            ..Default::default()
+        },
         ..power_and_hr
     };
     // the power meter lost: its cells stay, with "–"
@@ -698,12 +746,16 @@ fn effort_pages() {
     // no FTP nor max heart rate: no zones
     let unset = View { ftp_w: 0, hr_max: 0, ..power_and_hr };
     // other zones: 6 of Zwift, the last one
-    let zwift = View { power_3s_w: Some(420), power_zones: ui::Zones::parse("59,75,89,104,118").unwrap(), ..power_and_hr };
+    let zwift =
+        View { power_3s_w: Some(420), power_zones: ui::Zones::parse("59,75,89,104,118").unwrap(), ..power_and_hr };
     let hr_only = View {
         power_w: None,
         power_3s_w: None,
         cadence_rpm: None,
-        sensors: Sensors { roles: [row("H9Z 12381"), SensorRow::default(), SensorRow::default(), SensorRow::default()], ..Default::default() },
+        sensors: Sensors {
+            roles: [row("H9Z 12381"), SensorRow::default(), SensorRow::default(), SensorRow::default()],
+            ..Default::default()
+        },
         ..power_and_hr
     };
     let shots = [
@@ -739,20 +791,19 @@ fn sensor_screens() {
     use Key::*;
     use ui::{Found, Link, SensorRow, Sensors};
     let name = |n: &str| Some(Line::new(format_args!("{n}")));
-    let found = |n: &str, rssi_dbm: i8, paired: bool| {
-        Some(Found {
-            name: Line::new(format_args!("{n}")),
-            rssi_dbm,
-            paired,
-        })
-    };
+    let found =
+        |n: &str, rssi_dbm: i8, paired: bool| Some(Found { name: Line::new(format_args!("{n}")), rssi_dbm, paired });
     let v = View {
         heart_rate: Some(142),
         cadence_rpm: Some(91),
         wheel_speed_mm_s: Some(8_330),
         sensors: Sensors {
             roles: [
-                SensorRow { link: Link::Connected, name: name("HRM-Pro"), battery: Some(ui::Battery { percent: Some(87), low: false }) },
+                SensorRow {
+                    link: Link::Connected,
+                    name: name("HRM-Pro"),
+                    battery: Some(ui::Battery { percent: Some(87), low: false }),
+                },
                 SensorRow { link: Link::Searching, name: name("Wahoo CADENCE"), battery: None },
                 SensorRow::default(),
                 SensorRow { link: Link::Connected, name: name("BLE-M3"), battery: None },
@@ -806,7 +857,13 @@ fn sensor_screens() {
         }
         assert!(ui.calibrate_row());
         // the remote last, after the calibration
-        let no_remote = View { sensors: Sensors { roles: [power.sensors.roles[0], power.sensors.roles[1], power.sensors.roles[2], SensorRow::default()], ..power.sensors }, ..power };
+        let no_remote = View {
+            sensors: Sensors {
+                roles: [power.sensors.roles[0], power.sensors.roles[1], power.sensors.roles[2], SensorRow::default()],
+                ..power.sensors
+            },
+            ..power
+        };
         shot(&ui, &no_remote, "sensors-calibrate-no-remote");
         shot(&ui, &power, "sensors-calibrate");
         ui.key(BottomRight, Press::Click, 0, &power);
@@ -907,14 +964,7 @@ fn climbs_page() {
 fn climb_distances_are_hidden_without_a_confident_gps_position() {
     let file = climbs_route();
     let r = route::Route::parse(&file).unwrap();
-    let fix = |lat_e7, lon_e7| {
-        Some(ui::nav::Fix {
-            lat_e7,
-            lon_e7,
-            speed_mm_s: Some(3_000),
-            course_cdeg: Some(0),
-        })
-    };
+    let fix = |lat_e7, lon_e7| Some(ui::nav::Fix { lat_e7, lon_e7, speed_mm_s: Some(3_000), course_cdeg: Some(0) });
     let mut nav = ui::nav::Nav::default();
     let on_route = nav.update(&r, fix(434_500_000, 20_500_000));
     assert!(on_route.progress.unwrap().off_dm <= ui::OFF_ROUTE_DM);
@@ -923,11 +973,7 @@ fn climb_distances_are_hidden_without_a_confident_gps_position() {
     // A lost fix leaves previous route progress available, but it is no longer current.
     let no_fix = nav.update(&r, None);
     assert!(no_fix.progress.is_some());
-    let no_fix_view = View {
-        gnss: Gnss::Searching { in_view: 4, progress: 50 },
-        route: Some(no_fix),
-        ..view()
-    };
+    let no_fix_view = View { gnss: Gnss::Searching { in_view: 4, progress: 50 }, route: Some(no_fix), ..view() };
 
     // About 4 km east of this route: a valid GNSS position, but not one that identifies route progress.
     let off_route = ui::nav::Nav::default().update(&r, fix(434_500_000, 21_000_000));
@@ -945,14 +991,20 @@ fn climb_distances_are_hidden_without_a_confident_gps_position() {
     };
 
     // The next-climb row's right-hand column contains "DANS" and its value only with a trustworthy position.
-    let distance_area_has_non_background_content = |frame: &Fb| {
-        (117..164).any(|y| {
-            (190..228).any(|x| frame.px[y * frame.w as usize + x] != ui::DAY.next)
-        })
-    };
-    assert!(distance_area_has_non_background_content(&rendered(&on_route_view)), "on-route fix should show the distance");
-    assert!(!distance_area_has_non_background_content(&rendered(&no_fix_view)), "no current fix must hide the distance");
-    assert!(!distance_area_has_non_background_content(&rendered(&off_route_view)), "off-route fix must hide the distance");
+    let distance_area_has_non_background_content =
+        |frame: &Fb| (117..164).any(|y| (190..228).any(|x| frame.px[y * frame.w as usize + x] != ui::DAY.next));
+    assert!(
+        distance_area_has_non_background_content(&rendered(&on_route_view)),
+        "on-route fix should show the distance"
+    );
+    assert!(
+        !distance_area_has_non_background_content(&rendered(&no_fix_view)),
+        "no current fix must hide the distance"
+    );
+    assert!(
+        !distance_area_has_non_background_content(&rendered(&off_route_view)),
+        "off-route fix must hide the distance"
+    );
 }
 
 /// The climbs page on a representative test route. For each climb, save the list 500 m before its foot,
@@ -1066,7 +1118,15 @@ fn top_bars() {
                 sheet.px[at..at + 240].copy_from_slice(&fb.px[row..row + 240]);
                 sheet.px[at + (240 + GAP) as usize..at + sheet.w as usize].fill(theme.chip);
             }
-            ui::fonts::text(&mut sheet, &label, name, (240 + GAP + 8) as i32, (y0 + BAR / 2) as i32, ui::fonts::Align::Left).unwrap();
+            ui::fonts::text(
+                &mut sheet,
+                &label,
+                name,
+                (240 + GAP + 8) as i32,
+                (y0 + BAR / 2) as i32,
+                ui::fonts::Align::Left,
+            )
+            .unwrap();
         }
         sheet.png(&format!("top-bars{suffix}"));
     }

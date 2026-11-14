@@ -16,10 +16,8 @@ fn heart_rate_8_and_16_bits() {
 fn speed_and_cadence() {
     // the fake sensor's frame (tools/fake_sensor.py): wheel and crank
     let data = [0x03, 0x10, 0x27, 0x00, 0x00, 0x00, 0x04, 0x2A, 0x00, 0x00, 0x08];
-    let want = Csc {
-        wheel: Some(RevEvent { revs: 10_000, time: 1024 }),
-        crank: Some(RevEvent { revs: 42, time: 2048 }),
-    };
+    let want =
+        Csc { wheel: Some(RevEvent { revs: 10_000, time: 1024 }), crank: Some(RevEvent { revs: 42, time: 2048 }) };
     assert_eq!(ble::csc(&data), Some(want));
     // a cadence-only sensor
     assert_eq!(

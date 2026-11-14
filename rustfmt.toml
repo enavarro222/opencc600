@@ -1,0 +1,4 @@
+# Line width of the project (comments too are wrapped at 120 by hand)
+max_width = 120
+use_small_heuristics = "Max"
+edition = "2024"

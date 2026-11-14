@@ -32,10 +32,7 @@ fn speed_and_cadence_pages() {
     let p = [0x00, 0x04, 0x2A, 0x00, 0x00, 0x08, 0x10, 0x27];
     assert_eq!(
         ant::speed_cadence(ant::SPEED_CADENCE, &p),
-        Csc {
-            crank: Some(RevEvent { time: 1024, revs: 42 }),
-            wheel: Some(RevEvent { time: 2048, revs: 10_000 }),
-        }
+        Csc { crank: Some(RevEvent { time: 1024, revs: 42 }), wheel: Some(RevEvent { time: 2048, revs: 10_000 }) }
     );
     assert_eq!(
         ant::speed_cadence(ant::CADENCE, &speed_page(1024, 42)),

@@ -5,8 +5,7 @@ use fit::{Record, timestamp};
 use fitparser::profile::MesgNum;
 use fitparser::{FitDataRecord, Value};
 use recorder::{
-    EpochClock, FLUSH_EVERY_S, Odometer, Recorder, Recovered, Summary, interrupted, last_finished,
-    recover,
+    EpochClock, FLUSH_EVERY_S, Odometer, Recorder, Recovered, Summary, interrupted, last_finished, recover,
 };
 use ride_store::littlefs2::fs::{Allocation, Filesystem};
 use ride_store::littlefs2::io::Result;
@@ -24,11 +23,7 @@ fn t0() -> u32 {
 
 /// Sample `i`: 8 m/s, climbing 0.5 m/s for 60 s then down.
 fn sample(i: u32) -> Record {
-    let alt = if i < 60 {
-        1000 + i as i32 * 5
-    } else {
-        1300 - (i as i32 - 60) * 5
-    };
+    let alt = if i < 60 { 1000 + i as i32 * 5 } else { 1300 - (i as i32 - 60) * 5 };
     Record {
         timestamp: t0() + i,
         lat_e7: Some(450_000_000 + i as i32 * 700),
@@ -87,11 +82,7 @@ fn read_fit(fs: &Filesystem<'_, Flash>) -> Vec<u8> {
 }
 
 fn num(r: &FitDataRecord, name: &str) -> f64 {
-    let v = r
-        .fields()
-        .iter()
-        .find(|f| f.name() == name)
-        .map(|f| f.value());
+    let v = r.fields().iter().find(|f| f.name() == name).map(|f| f.value());
     match v {
         Some(Value::Float64(x)) => *x,
         Some(Value::UInt32(x)) => *x as f64,
@@ -107,34 +98,17 @@ fn check_fit(file: &[u8], ctx: &str) -> Vec<u32> {
     let kinds: Vec<MesgNum> = msgs.iter().map(|m| m.kind()).collect();
     assert_eq!(kinds[0], MesgNum::FileId, "{ctx}");
     assert_eq!(*kinds.last().unwrap(), MesgNum::Activity, "{ctx}");
-    let records: Vec<&FitDataRecord> = msgs
-        .iter()
-        .filter(|m| m.kind() == MesgNum::Record)
-        .collect();
-    let session = msgs
-        .iter()
-        .find(|m| m.kind() == MesgNum::Session)
-        .expect("session");
+    let records: Vec<&FitDataRecord> = msgs.iter().filter(|m| m.kind() == MesgNum::Record).collect();
+    let session = msgs.iter().find(|m| m.kind() == MesgNum::Session).expect("session");
     let times: Vec<u32> = records
         .iter()
-        .map(|r| {
-            match &r
-                .fields()
-                .iter()
-                .find(|f| f.name() == "timestamp")
-                .unwrap()
-                .value()
-            {
-                Value::Timestamp(t) => (t.timestamp() as u32) - ID,
-                v => panic!("{v:?}"),
-            }
+        .map(|r| match &r.fields().iter().find(|f| f.name() == "timestamp").unwrap().value() {
+            Value::Timestamp(t) => (t.timestamp() as u32) - ID,
+            v => panic!("{v:?}"),
         })
         .collect();
     if let Some(&last) = times.last() {
-        assert!(
-            (num(session, "total_distance") - last as f64 * 8.0).abs() < 1e-6,
-            "{ctx}"
-        );
+        assert!((num(session, "total_distance") - last as f64 * 8.0).abs() < 1e-6, "{ctx}");
     }
     times
 }
@@ -158,10 +132,7 @@ fn whole_ride() {
     let msgs = fitparser::from_bytes(&file).unwrap();
     let session = msgs.iter().find(|m| m.kind() == MesgNum::Session).unwrap();
     assert_eq!(num(session, "total_elapsed_time"), (SAMPLES - 1) as f64);
-    assert_eq!(
-        num(session, "total_timer_time"),
-        (SAMPLES - 1 - PAUSE.len() as u32) as f64
-    );
+    assert_eq!(num(session, "total_timer_time"), (SAMPLES - 1 - PAUSE.len() as u32) as f64);
     // Recorded altitudes: 100 m → 124.5 m (pause at 50 s), 127.5 m at the resume (65 s), down to 100.5 m.
     // Hysteresis 2 m: ascent 100 → 124 → 127.5 = 27.5 m; descent in 2 m steps 127.5 → 101.5 = 26 m, the last
     // metre stays under the threshold (whole metres, floored).
@@ -170,16 +141,7 @@ fn whole_ride() {
     let events: Vec<String> = msgs
         .iter()
         .filter(|m| m.kind() == MesgNum::Event)
-        .map(|m| {
-            format!(
-                "{}",
-                m.fields()
-                    .iter()
-                    .find(|f| f.name() == "event_type")
-                    .unwrap()
-                    .value()
-            )
-        })
+        .map(|m| format!("{}", m.fields().iter().find(|f| f.name() == "event_type").unwrap().value()))
         .collect();
     assert_eq!(events, ["start", "stop", "start", "stop_all"]);
 }
@@ -203,24 +165,15 @@ fn check_after(flash: &mut Flash, acked: &Acked, ctx: &str) {
     ride_store::finished(&fs, |_, _| finished += 1).unwrap();
     if finished == 0 {
         // nothing recorded yet: the empty ride is dropped
-        assert!(
-            acked.recorded <= FLUSH_EVERY_S + 1,
-            "{ctx}: ride lost, {acked:?}"
-        );
+        assert!(acked.recorded <= FLUSH_EVERY_S + 1, "{ctx}: ride lost, {acked:?}");
         return;
     }
     let times = check_fit(&read_fit(&fs), ctx);
     // everything acknowledged is there, except what was still in the RAM buffer (≤ one flush period)
     let kept = times.len() as u32;
     let acked_recorded = (0..acked.recorded).filter(|i| !PAUSE.contains(i)).count() as u32;
-    assert!(
-        kept <= acked_recorded + 1,
-        "{ctx}: {kept} records, more than recorded {acked:?}"
-    );
-    assert!(
-        kept + FLUSH_EVERY_S + 1 >= acked_recorded,
-        "{ctx}: {kept} records kept, {acked:?}"
-    );
+    assert!(kept <= acked_recorded + 1, "{ctx}: {kept} records, more than recorded {acked:?}");
+    assert!(kept + FLUSH_EVERY_S + 1 >= acked_recorded, "{ctx}: {kept} records kept, {acked:?}");
     if acked.stopped {
         assert_eq!(kept, SAMPLES - PAUSE.len() as u32, "{ctx}");
     }
@@ -257,13 +210,9 @@ fn a_ride_survives_any_power_cut() {
                 if mount_and_recover(&mut again).is_ok() {
                     break;
                 }
-                assert!(
-                    again.is_off(),
-                    "{ctx}, recovery cut {second}: failed without a cut"
-                );
+                assert!(again.is_off(), "{ctx}, recovery cut {second}: failed without a cut");
                 again.power_on();
-                mount_and_recover(&mut again)
-                    .unwrap_or_else(|e| panic!("{ctx}, recovery cut {second}: {e:?}"));
+                mount_and_recover(&mut again).unwrap_or_else(|e| panic!("{ctx}, recovery cut {second}: {e:?}"));
                 check_after(&mut again, &acked, &format!("{ctx}, recovery cut {second}"));
                 second += 1;
                 nested += 1;
@@ -273,10 +222,7 @@ fn a_ride_survives_any_power_cut() {
         check_after(&mut flash, &acked, &ctx);
         cut += 1;
     }
-    println!(
-        "ride: {} flash operations, each cut; {nested} cuts during recoveries",
-        cut - 1
-    );
+    println!("ride: {} flash operations, each cut; {nested} cuts during recoveries", cut - 1);
     assert!(cut > 50, "suspiciously few operations: {cut}");
 }
 
@@ -310,20 +256,8 @@ fn epoch_clock_without_fix() {
     // RTC ticking 0.4 s after the epochs: at each epoch it still shows the previous second half of the time.
     let mut c = EpochClock::default();
     let rtc = [1000, 1000, 1001, 1003, 1003, 1004];
-    let got: Vec<_> = (0..6)
-        .map(|i| c.next(36_000 + i, None, Some(rtc[i as usize])))
-        .collect();
-    assert_eq!(
-        got,
-        [
-            Some(1000),
-            Some(1001),
-            Some(1002),
-            Some(1003),
-            Some(1004),
-            Some(1005)
-        ]
-    );
+    let got: Vec<_> = (0..6).map(|i| c.next(36_000 + i, None, Some(rtc[i as usize]))).collect();
+    assert_eq!(got, [Some(1000), Some(1001), Some(1002), Some(1003), Some(1004), Some(1005)]);
 }
 
 #[test]
@@ -344,10 +278,7 @@ fn ascent_from_the_pressure_only() {
     // 1 h flat: the pressure has the sensor noise (0.8 Pa ≈ 7 cm, rounded to 1 Pa), the altitude jumps by ±10 m
     // (a GNSS altitude, or a filtered altitude whose bias is being corrected): no ascent, no descent
     let mut s = Summary::default();
-    s.event(&fit::Event {
-        timestamp: t0(),
-        kind: fit::EventType::Start,
-    });
+    s.event(&fit::Event { timestamp: t0(), kind: fit::EventType::Start });
     let mut x = 1u32;
     for i in 0..3600 {
         x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -365,11 +296,7 @@ fn ascent_from_the_pressure_only() {
     // without a pressure, the altitude is not counted
     let mut s = Summary::default();
     for i in 0..100 {
-        s.record(&Record {
-            timestamp: t0() + i,
-            altitude_dm: Some(1_000 + i as i32 * 10),
-            ..Default::default()
-        });
+        s.record(&Record { timestamp: t0() + i, altitude_dm: Some(1_000 + i as i32 * 10), ..Default::default() });
     }
     assert_eq!(s.totals().ascent_m, 0);
 }
@@ -380,44 +307,24 @@ fn events(file: &[u8]) -> Vec<String> {
         .unwrap()
         .iter()
         .filter(|m| m.kind() == MesgNum::Event)
-        .map(|m| {
-            format!(
-                "{}",
-                m.fields()
-                    .iter()
-                    .find(|f| f.name() == "event_type")
-                    .unwrap()
-                    .value()
-            )
-        })
+        .map(|m| format!("{}", m.fields().iter().find(|f| f.name() == "event_type").unwrap().value()))
         .collect()
 }
 
 fn session(file: &[u8]) -> FitDataRecord {
     let msgs = fitparser::from_bytes(file).unwrap();
-    let sessions: Vec<_> = msgs
-        .into_iter()
-        .filter(|m| m.kind() == MesgNum::Session)
-        .collect();
+    let sessions: Vec<_> = msgs.into_iter().filter(|m| m.kind() == MesgNum::Session).collect();
     assert_eq!(sessions.len(), 1, "one session");
     sessions.into_iter().next().unwrap()
 }
 
 fn records(file: &[u8]) -> usize {
-    fitparser::from_bytes(file)
-        .unwrap()
-        .iter()
-        .filter(|m| m.kind() == MesgNum::Record)
-        .count()
+    fitparser::from_bytes(file).unwrap().iter().filter(|m| m.kind() == MesgNum::Record).count()
 }
 
 /// Sample `i` of the part resumed at `at` (seconds after t0), the distance going on from `from` metres.
 fn later(at: u32, from: u32, i: u32) -> Record {
-    Record {
-        timestamp: t0() + at + i,
-        distance_cm: Some((from + i * 8) * 100),
-        ..sample(i)
-    }
+    Record { timestamp: t0() + at + i, distance_cm: Some((from + i * 8) * 100), ..sample(i) }
 }
 
 #[test]
@@ -470,10 +377,7 @@ fn a_finished_ride_is_resumed() {
     let totals = r.stop(&fs, t0() + 209, 7200).unwrap();
     let file = read_fit(&fs);
     // the ride had been stopped while running: reopening stopped its timer where it had ended
-    assert_eq!(
-        events(&file),
-        ["start", "stop", "start", "stop", "start", "stop_all"]
-    );
+    assert_eq!(events(&file), ["start", "stop", "start", "stop", "start", "stop_all"]);
     let s = session(&file);
     let first = (SAMPLES - 1 - PAUSE.len() as u32) as f64;
     assert_eq!(num(&s, "total_timer_time"), first + 9.0);
@@ -531,14 +435,8 @@ fn check_resumed(flash: &mut Flash, acked: &AckedResume, ctx: &str) {
     session(&file);
     let first = SAMPLES - PAUSE.len() as u32;
     let kept = records(&file) as u32 - first;
-    assert!(
-        kept <= acked.recorded + 1,
-        "{ctx}: {kept} records, {acked:?}"
-    );
-    assert!(
-        kept + FLUSH_EVERY_S + 1 >= acked.recorded,
-        "{ctx}: {kept} records kept, {acked:?}"
-    );
+    assert!(kept <= acked.recorded + 1, "{ctx}: {kept} records, {acked:?}");
+    assert!(kept + FLUSH_EVERY_S + 1 >= acked.recorded, "{ctx}: {kept} records kept, {acked:?}");
     if acked.stopped {
         assert_eq!(kept, MORE, "{ctx}");
     }
@@ -579,10 +477,7 @@ fn a_resumed_ride_survives_any_power_cut() {
                 if boot(&mut again).is_ok() {
                     break;
                 }
-                assert!(
-                    again.is_off(),
-                    "{ctx}, boot cut {second}: failed without a cut"
-                );
+                assert!(again.is_off(), "{ctx}, boot cut {second}: failed without a cut");
                 again.power_on();
                 boot(&mut again).unwrap_or_else(|e| panic!("{ctx}, boot cut {second}: {e:?}"));
                 check_resumed(&mut again, &acked, &format!("{ctx}, boot cut {second}"));
@@ -594,10 +489,7 @@ fn a_resumed_ride_survives_any_power_cut() {
         check_resumed(&mut flash, &acked, &ctx);
         cut += 1;
     }
-    println!(
-        "resume: {} flash operations, each cut; {nested} cuts during boots",
-        cut - 1
-    );
+    println!("resume: {} flash operations, each cut; {nested} cuts during boots", cut - 1);
     assert!(cut > 10, "suspiciously few operations: {cut}");
 }
 

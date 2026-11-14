@@ -137,9 +137,7 @@ mod tests {
         }
         // noise around a level: one change, then none
         let mut b = AutoBacklight::new();
-        let changes = (0..100)
-            .filter(|&t| b.update(1500 + (t % 3) as u16 * 20, 300 * t).is_some())
-            .count();
+        let changes = (0..100).filter(|&t| b.update(1500 + (t % 3) as u16 * 20, 300 * t).is_some()).count();
         assert_eq!(changes, 1);
     }
 }

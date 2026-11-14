@@ -1,5 +1,5 @@
-use super::*;
 use super::primitives::{disc, fill, hline, vline};
+use super::*;
 
 // --- ride pages --------------------------------------------------------------------------------------------------
 
@@ -58,9 +58,7 @@ fn four<D: DrawTarget<Color = Rgb565>>(d: &mut D, t: &Theme, cells: &[Small; 4])
 fn badge<D: DrawTarget<Color = Rgb565>>(d: &mut D, zone: u8, count: u8, x: i32, cy: i32) -> Result<(), D::Error> {
     let (bg, fg) = zone_colour(zone, count);
     let r = rect(x, cy - 9, x + 25, cy + 8);
-    RoundedRectangle::with_equal_corners(r, Size::new(3, 3))
-        .into_styled(PrimitiveStyle::with_fill(bg))
-        .draw(d)?;
+    RoundedRectangle::with_equal_corners(r, Size::new(3, 3)).into_styled(PrimitiveStyle::with_fill(bg)).draw(d)?;
     let z = Fmt::new(format_args!("Z{zone}"));
     fonts::text(d, &Style::new(&fonts::NOTE_BOLD, fg, bg), z.as_str(), x + 13, cy, Align::Center)?;
     Ok(())
@@ -83,14 +81,8 @@ const ZONES: [(Rgb565, Rgb565); 7] = {
 /// The colour of `zone` (1 the first) of `count`: 7 zones take them all, fewer leave some out (6: no purple, 5: no
 /// yellow either...).
 fn zone_colour(zone: u8, count: u8) -> (Rgb565, Rgb565) {
-    const PICK: [&[usize]; 6] = [
-        &[2, 5],
-        &[2, 3, 5],
-        &[0, 2, 4, 5],
-        &[0, 1, 2, 4, 5],
-        &[0, 1, 2, 3, 4, 5],
-        &[0, 1, 2, 3, 4, 5, 6],
-    ];
+    const PICK: [&[usize]; 6] =
+        [&[2, 5], &[2, 3, 5], &[0, 2, 4, 5], &[0, 1, 2, 4, 5], &[0, 1, 2, 3, 4, 5], &[0, 1, 2, 3, 4, 5, 6]];
     let pick = PICK[(count.clamp(2, 7) - 2) as usize];
     ZONES[pick[(zone.max(1) as usize - 1).min(pick.len() - 1)]]
 }
@@ -158,7 +150,8 @@ fn gauge<D: DrawTarget<Color = Rgb565>>(
             let speed = fill.map_or(0.0, |f| band(f, p, dist, along));
             let mark = tick.map_or(0.0, |a| {
                 let across = dist * libm::sinf((along - a).to_radians());
-                cover(TICK_HALF + 0.5 - libm::fabsf(across)) * cover(TICK + 0.5 - libm::fabsf(dist - R))
+                cover(TICK_HALF + 0.5 - libm::fabsf(across))
+                    * cover(TICK + 0.5 - libm::fabsf(dist - R))
                     * if libm::fabsf(along - a) < 90.0 { 1.0 } else { 0.0 }
             });
             if track + speed + mark == 0.0 {
@@ -297,7 +290,12 @@ pub(super) fn ride_essential<D: DrawTarget<Color = Rgb565>>(
 /// Page Effort (docs/PRODUCT.md), with a power meter paired: 3 s power big in the colour of its zone, then by
 /// priority average power, heart rate, cadence, speed, time. What shows follows the sensors paired, not their
 /// values: a sensor lost keeps its cell with "–", the layout never moves.
-pub(super) fn ride_effort<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: &View, t: &Theme) -> Result<(), D::Error> {
+pub(super) fn ride_effort<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    ui: &Ui,
+    v: &View,
+    t: &Theme,
+) -> Result<(), D::Error> {
     let small = t.label(&fonts::LABEL_SMALL);
     let candidates = [
         Some((small, "MOY. W", int(v.ride.avg_power_w), "000", None)),
@@ -327,7 +325,12 @@ pub(super) fn ride_effort<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: 
 
 /// Page Cardio, with a heart rate sensor and no power meter: the heart rate big in the colour of its zone, then
 /// its average and max over the ride, speed, and cadence with a cadence sensor, else time.
-pub(super) fn ride_cardio<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: &View, t: &Theme) -> Result<(), D::Error> {
+pub(super) fn ride_cardio<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    ui: &Ui,
+    v: &View,
+    t: &Theme,
+) -> Result<(), D::Error> {
     let small = t.label(&fonts::LABEL_SMALL);
     let last = if paired(v, Role::SpeedCadence) {
         (small, "CADENCE", int(v.cadence_rpm), "00", None)
@@ -357,45 +360,21 @@ pub(super) fn ride_cardio<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: 
 }
 
 /// Page Altitude: altitude, then gradient, D+ and climbing speed, then the last 5 km.
-pub(super) fn ride_altitude<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    v: &View,
-    t: &Theme,
-) -> Result<(), D::Error> {
+pub(super) fn ride_altitude<D: DrawTarget<Color = Rgb565>>(d: &mut D, v: &View, t: &Theme) -> Result<(), D::Error> {
     const BIG: i32 = 131;
     const ROW: i32 = 194;
     cell(
         d,
         rect(0, TOP + 1, W - 1, BIG - 1),
         (&t.label(&fonts::LABEL), "ALTITUDE M"),
-        (
-            &t.style(&fonts::ALT),
-            int(v.altitude_dm.map(|a| a / 10)).as_str(),
-            "000",
-        ),
+        (&t.style(&fonts::ALT), int(v.altitude_dm.map(|a| a / 10)).as_str(), "000"),
         12,
     )?;
     hline(d, BIG, t)?;
     hline(d, ROW, t)?;
     let value = t.style(&fonts::VALUE);
-    thirds(
-        d,
-        t,
-        (BIG + 1, ROW - 1),
-        &[
-            grade(v, t),
-            ("D+ M", int(Some(v.ride.ascent_m)), value, "000"),
-            vam(v, t),
-        ],
-    )?;
-    fonts::text(
-        d,
-        &t.label(&fonts::LABEL_TINY),
-        "5 DERNIERS KM",
-        8,
-        205,
-        Align::Left,
-    )?;
+    thirds(d, t, (BIG + 1, ROW - 1), &[grade(v, t), ("D+ M", int(Some(v.ride.ascent_m)), value, "000"), vam(v, t)])?;
+    fonts::text(d, &t.label(&fonts::LABEL_TINY), "5 DERNIERS KM", 8, 205, Align::Left)?;
     profile(d, rect(8, 214, 232, BOTTOM - 2), v.recent.points(), true, t)
 }
 
@@ -446,16 +425,11 @@ pub(super) fn ride_climbs<D: DrawTarget<Color = Rgb565>>(
     const ROW: i32 = 93;
     let Some(r) = route else { return Ok(()) };
     let progress = v.route.and_then(|rv| rv.progress);
-    let position_known = crate::nav::has_confident_route_position(
-        matches!(v.gnss, Gnss::Fix { .. }),
-        progress,
-    );
+    let position_known = crate::nav::has_confident_route_position(matches!(v.gnss, Gnss::Fix { .. }), progress);
     // Without a current fix near the route, its along-distance is not a reliable place to measure from.
     let at = if position_known { progress.map_or(0, |p| p.along_dm) } else { 0 };
     let count = r.climbs().len();
-    if position_known
-        && let Some((i, c)) = r.climbs().enumerate().find(|(_, c)| (c.start_dm..c.end_dm).contains(&at))
-    {
+    if position_known && let Some((i, c)) = r.climbs().enumerate().find(|(_, c)| (c.start_dm..c.end_dm).contains(&at)) {
         return climb_live(d, v, r, (i, count), c, at, t);
     }
     let value = t.style(&fonts::VALUE);
@@ -559,9 +533,24 @@ fn climb_row<D: DrawTarget<Color = Rgb565>>(
         if is_next {
             let (lc, vc) = (fonts::LABEL_SMALL.cap as i32, fonts::STAT.cap as i32);
             let top = cy - (lc + 5 + vc) / 2;
-            fonts::text(d, &Style::new(&fonts::LABEL_SMALL, t.mute, bg), "DANS", W - MARGIN, top + lc / 2, Align::Right)?;
+            fonts::text(
+                d,
+                &Style::new(&fonts::LABEL_SMALL, t.mute, bg),
+                "DANS",
+                W - MARGIN,
+                top + lc / 2,
+                Align::Right,
+            )?;
             // by the advance: a changing distance keeps its right edge
-            fonts::value(d, &Style::new(&fonts::STAT, t.fg, bg), away.as_str(), "", W - MARGIN, top + lc + 5 + vc / 2, Align::Right)?;
+            fonts::value(
+                d,
+                &Style::new(&fonts::STAT, t.fg, bg),
+                away.as_str(),
+                "",
+                W - MARGIN,
+                top + lc + 5 + vc / 2,
+                Align::Right,
+            )?;
         } else {
             fonts::value(d, &Style::new(&fonts::BODY_BOLD, t.fg, bg), away.as_str(), "", W - MARGIN, cy, Align::Right)?;
         }
@@ -618,9 +607,11 @@ fn climb_live<D: DrawTarget<Color = Rgb565>>(
     let (x0, top, bottom) = (8, HEAD + 10, LOW - 20);
     let span = (hi - lo).max(200) as i64;
     // under the corner's text: a climb steep from its foot is drawn lower
-    let text_right = (title.top_left.x + title.size.width as i32).max(sized.top_left.x + sized.size.width as i32) + 6 - x0;
+    let text_right =
+        (title.top_left.x + title.size.width as i32).max(sized.top_left.x + sized.size.width as i32) + 6 - x0;
     let text_bottom = sized.top_left.y + sized.size.height as i32 + 4;
-    let under = ele[..=(text_right.clamp(0, CLIMB_COLS as i32) as usize)].iter().max().map_or(0, |&e| e - lo).max(1) as i64;
+    let under =
+        ele[..=(text_right.clamp(0, CLIMB_COLS as i32) as usize)].iter().max().map_or(0, |&e| e - lo).max(1) as i64;
     let height = ((bottom - top) as i64).min((bottom - text_bottom) as i64 * span / under);
     let y_of = |e: i32| bottom - ((e - lo) as i64 * height / span) as i32;
     let col_of = |dm: u32| ((dm - c.start_dm) as u64 * CLIMB_COLS as u64 / len.max(1) as u64) as i32;
@@ -649,15 +640,19 @@ fn climb_live<D: DrawTarget<Color = Rgb565>>(
         let label = Fmt::new(format_args!("{pct}"));
         let lw = fonts::NOTE_BOLD.width(label.as_str(), 0) + 4;
         let (done, ahead) = ((ca, me.clamp(ca, cb)), (me.clamp(ca, cb), cb));
-        let ((pa, pb), (bg, fg)) = if done.1 - done.0 > ahead.1 - ahead.0 {
-            (done, (t.profile, t.mute))
-        } else {
-            (ahead, (color, ink))
-        };
+        let ((pa, pb), (bg, fg)) =
+            if done.1 - done.0 > ahead.1 - ahead.0 { (done, (t.profile, t.mute)) } else { (ahead, (color, ink)) };
         let (lx0, lx1) = ((pa + pb - lw) / 2, (pa + pb + lw) / 2);
         let low = (lx0.max(0)..=lx1.min(CLIMB_COLS as i32)).map(|x| y_of(ele[x as usize])).max().unwrap_or(bottom);
         if pb - pa >= lw && low <= bottom - 20 {
-            fonts::text(d, &Style::new(&fonts::NOTE_BOLD, fg, bg), label.as_str(), x0 + (pa + pb) / 2, bottom - 9, Align::Center)?;
+            fonts::text(
+                d,
+                &Style::new(&fonts::NOTE_BOLD, fg, bg),
+                label.as_str(),
+                x0 + (pa + pb) / 2,
+                bottom - 9,
+                Align::Center,
+            )?;
         }
     }
     // the altitudes of the top, over it, and of the foot, under it; the stretches' length
@@ -717,9 +712,7 @@ pub(super) fn profile<D: DrawTarget<Color = Rgb565>>(
     if points.len() < 2 {
         return Ok(());
     }
-    let (lo, hi) = points
-        .iter()
-        .fold((i16::MAX, i16::MIN), |(lo, hi), &p| (lo.min(p), hi.max(p)));
+    let (lo, hi) = points.iter().fold((i16::MAX, i16::MIN), |(lo, hi), &p| (lo.min(p), hi.max(p)));
     // at least 20 m from bottom to top: a flat road stays flat
     let span = ((hi as i32 - lo as i32).max(200)) as i64;
     let mid = (lo as i32 + hi as i32) / 2;
@@ -751,4 +744,3 @@ pub(super) fn profile<D: DrawTarget<Color = Rgb565>>(
     }
     Ok(())
 }
-

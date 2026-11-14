@@ -183,7 +183,8 @@ impl Layout {
                         if variable {
                             for k in 0..g.count as usize {
                                 let Some(u) = usage_at(k) else { continue };
-                                let at = Bits { report: g.report, bit: start + (k as u16) * g.size as u16, size: g.size };
+                                let at =
+                                    Bits { report: g.report, bit: start + (k as u16) * g.size as u16, size: g.size };
                                 match (g.page, u) {
                                     (DIGITIZER, TIP_SWITCH) if g.size == 1 && tip.is_none() => tip = Some(at),
                                     (GENERIC_DESKTOP, X) if x.is_none() => x = Some((at, g.max.max(1) as u32)),

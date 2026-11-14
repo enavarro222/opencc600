@@ -37,26 +37,19 @@ impl GnssUart {
         uhci: UHCI0<'static>,
         dma: DMA_CH1<'static>,
     ) -> Self {
-        let config = uart::Config::default()
-            .with_baudrate(BAUD)
-            .with_rx(RxConfig::default().with_fifo_full_threshold(64));
+        let config =
+            uart::Config::default().with_baudrate(BAUD).with_rx(RxConfig::default().with_fifo_full_threshold(64));
         let uart = Uart::new(uart, config).unwrap().with_tx(tx).with_rx(rx);
         let mut uhci = Uhci::new(uart, uhci, dma);
-        uhci.apply_rx_config(&uhci::RxConfig::default().with_chunk_limit(CHUNK as u16))
-            .unwrap();
+        uhci.apply_rx_config(&uhci::RxConfig::default().with_chunk_limit(CHUNK as u16)).unwrap();
         // Holds `uart_idle_eof_en` (in a register shared with TX): a descriptor is closed as soon as the line goes
         // idle, so the end of each 1 Hz burst is handed over at once instead of when the 1 KB chunk fills up.
         uhci.apply_tx_config(&uhci::TxConfig::default()).unwrap();
         let (uhci_rx, tx) = uhci.split();
         let ring = dma_rx_stream_buffer!(RING, CHUNK);
-        let rx = uhci_rx
-            .read(ring)
-            .unwrap_or_else(|(e, ..)| panic!("gnss dma: {e:?}"));
+        let rx = uhci_rx.read(ring).unwrap_or_else(|(e, ..)| panic!("gnss dma: {e:?}"));
         let buf = dma_tx_buffer!(MAX_COMMAND).unwrap();
-        Self {
-            rx: Some(rx),
-            tx: Some((tx, buf)),
-        }
+        Self { rx: Some(rx), tx: Some((tx, buf)) }
     }
 
     /// Sends `data` (at most [`MAX_COMMAND`] bytes) and waits until it is out: ~0.5 ms for a `$PAIR` command.

@@ -29,10 +29,7 @@ pub(crate) fn paired() -> Option<Paired> {
 #[allow(clippy::large_stack_frames, reason = "the file read in a 1 KB buffer, once at boot from main")]
 pub(crate) fn load(fs: &Fs<'_>) {
     let path = littlefs2::path::PathBuf::try_from(REMOTE_FILE).unwrap();
-    let p = fs
-        .read::<1024>(&path)
-        .ok()
-        .and_then(|data| Paired::parse(core::str::from_utf8(&data).unwrap_or("")));
+    let p = fs.read::<1024>(&path).ok().and_then(|data| Paired::parse(core::str::from_utf8(&data).unwrap_or("")));
     match &p {
         Some(p) => info!(
             "remote: {} ({:02X?}), bond {}, {} buttons",

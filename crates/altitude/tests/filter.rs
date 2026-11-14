@@ -1,9 +1,7 @@
 //! The filter on synthetic rides: barometer at 5 Hz (0.8 Pa noise, as measured on the CC600), GNSS at 1 Hz with
 //! white noise plus an error correlated over a minute (seeded, reproducible).
 
-use altitude::{
-    Altimeter, Gnss, gnss_sigma_m, pressure_altitude_dm, pressure_altitude_m, pressure_at_m,
-};
+use altitude::{Altimeter, Gnss, gnss_sigma_m, pressure_altitude_dm, pressure_altitude_m, pressure_at_m};
 
 /// xorshift64*, Box–Muller.
 struct Rng(u64);
@@ -37,11 +35,7 @@ struct At {
 }
 
 fn at(altitude: f64, bias: f64) -> At {
-    At {
-        altitude,
-        bias,
-        gnss_extra: Some(0.0),
-    }
+    At { altitude, bias, gnss_extra: Some(0.0) }
 }
 
 struct Sim {
@@ -54,12 +48,7 @@ struct Sim {
 
 impl Sim {
     fn new(seed: u64) -> Self {
-        Self {
-            alt: Altimeter::default(),
-            rng: Rng(seed),
-            slow: 0.0,
-            t: 0,
-        }
+        Self { alt: Altimeter::default(), rng: Rng(seed), slow: 0.0, t: 0 }
     }
 
     /// Runs `seconds` more, calling `check(t, truth, filter, gnss result)` after each second.
@@ -82,13 +71,9 @@ impl Sim {
                 let p = pressure_at_m(h) + BARO_NOISE_PA * self.rng.gauss();
                 self.alt.baro(0.2, p);
             }
-            self.slow =
-                self.slow * decay + (1.0 - decay * decay).sqrt() * GNSS_SLOW_M * self.rng.gauss();
+            self.slow = self.slow * decay + (1.0 - decay * decay).sqrt() * GNSS_SLOW_M * self.rng.gauss();
             let white = GNSS_WHITE_M * self.rng.gauss();
-            let result = now.gnss_extra.map(|extra| {
-                self.alt
-                    .gnss(now.altitude + self.slow + white + extra, sigma)
-            });
+            let result = now.gnss_extra.map(|extra| self.alt.gnss(now.altitude + self.slow + white + extra, sigma));
             check(self.t, now.altitude, &self.alt, result);
             self.t += 1;
         }
@@ -215,10 +200,7 @@ fn rejects_a_gnss_jump() {
     let mut worst: f64 = 0.0;
     sim.run(
         120,
-        |t| At {
-            gnss_extra: Some(if (600..620).contains(&t) { 80.0 } else { 0.0 }),
-            ..at(800.0, 30.0)
-        },
+        |t| At { gnss_extra: Some(if (600..620).contains(&t) { 80.0 } else { 0.0 }), ..at(800.0, 30.0) },
         |_, _, alt, r| {
             rejected += (r == Some(Gnss::Rejected)) as u32;
             worst = worst.max((alt.altitude_m().unwrap() - before).abs());
@@ -244,10 +226,7 @@ fn resets_on_a_lasting_disagreement() {
         },
     );
     let reset_at = reset_at.expect("no reset");
-    assert!(
-        (600 + 59..600 + 70).contains(&reset_at),
-        "reset at {reset_at}"
-    );
+    assert!((600 + 59..600 + 70).contains(&reset_at), "reset at {reset_at}");
     assert!(error(800.0, &sim.alt) < 10.0, "{:?}", sim.alt.altitude_m());
 }
 
@@ -311,11 +290,7 @@ fn mtb_drops_go_to_the_altitude_not_the_bias() {
     let (mtb_bias, tracking) = baro_run(mtb);
     // same noise, flat: the bias must move the same way, the terrain is not weather
     let (flat_bias, _) = baro_run(|_| 1000.0);
-    let leak = mtb_bias
-        .iter()
-        .zip(&flat_bias)
-        .map(|(a, b)| (a - b).abs())
-        .fold(0.0, f64::max);
+    let leak = mtb_bias.iter().zip(&flat_bias).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
     assert!(leak < 0.05, "bias leak {leak:.3} m");
     // a 2 m drop in 0.4 s lags for a moment, then is caught up
     assert!(tracking < 2.0, "tracking {tracking:.2} m");
@@ -326,14 +301,7 @@ fn barometer_gap_and_lost_gnss() {
     // no GNSS for 30 min (a tunnel, a lost fix): the barometer alone holds the altitude
     let mut sim = Sim::new(6);
     sim.run(600, |_| at(500.0, 10.0), |_, _, _, _| {});
-    sim.run(
-        1800,
-        |t| At {
-            gnss_extra: None,
-            ..at(500.0 + (t - 600) as f64 * 0.1, 10.0)
-        },
-        |_, _, _, _| {},
-    );
+    sim.run(1800, |t| At { gnss_extra: None, ..at(500.0 + (t - 600) as f64 * 0.1, 10.0) }, |_, _, _, _| {});
     assert!(error(680.0, &sim.alt) < 5.0, "{:?}", sim.alt.altitude_m());
     // a 30 s gap in the barometer stream: no jump at the next sample
     let h = sim.alt.altitude_m().unwrap();

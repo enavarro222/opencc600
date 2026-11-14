@@ -58,31 +58,15 @@ mod tests {
     use super::*;
 
     fn progress(off_dm: u32) -> Option<Progress> {
-        Some(Progress {
-            along_dm: 12_345,
-            off_dm,
-            segment: 0,
-        })
+        Some(Progress { along_dm: 12_345, off_dm, segment: 0 })
     }
 
     #[test]
     fn route_distances_need_a_current_fix_within_the_off_route_tolerance() {
-        assert!(
-            !has_confident_route_position(false, progress(0)),
-            "no current fix"
-        );
-        assert!(
-            !has_confident_route_position(true, None),
-            "no route progress yet"
-        );
+        assert!(!has_confident_route_position(false, progress(0)), "no current fix");
+        assert!(!has_confident_route_position(true, None), "no route progress yet");
         assert!(has_confident_route_position(true, progress(0)));
-        assert!(
-            has_confident_route_position(true, progress(OFF_ROUTE_DM)),
-            "tolerance included"
-        );
-        assert!(
-            !has_confident_route_position(true, progress(OFF_ROUTE_DM + 1)),
-            "outside tolerance"
-        );
+        assert!(has_confident_route_position(true, progress(OFF_ROUTE_DM)), "tolerance included");
+        assert!(!has_confident_route_position(true, progress(OFF_ROUTE_DM + 1)), "outside tolerance");
     }
 }

@@ -10,6 +10,7 @@ pub mod remote_link;
 
 use core::cell::{Cell, RefCell};
 
+use companion::Session;
 use embassy_futures::join::{join3, join4};
 use embassy_futures::select::{Either, Either3, select, select3};
 use embassy_sync::blocking_mutex::Mutex as BlockingMutex;
@@ -22,10 +23,9 @@ use esp_radio::ble::controller::BleConnector;
 use heapless::Vec;
 use log::{info, warn};
 use sensors::Revs;
-use static_cell::StaticCell;
-use companion::Session;
 use sensors::ble as gatt;
 use settings::Sensor;
+use static_cell::StaticCell;
 use trouble_host::prelude::*;
 
 pub(crate) type Ctrl = ExternalController<BleConnector<'static>, 20>;
@@ -84,9 +84,7 @@ pub fn current() -> Current {
     Current {
         heart_rate: fresh(r.hr, now),
         // the power meter's, else the speed / cadence sensor's
-        cadence_rpm: fresh(r.power_cadence, now)
-            .or(fresh(r.cadence, now))
-            .map(|c| c.min(254) as u8),
+        cadence_rpm: fresh(r.power_cadence, now).or(fresh(r.cadence, now)).map(|c| c.min(254) as u8),
         speed_mm_s: fresh(r.speed_mm_s, now),
         power_w: fresh(r.power, now),
     }
@@ -134,10 +132,8 @@ fn targets(p: &Paired) -> Vec<Target, CONNECTIONS_MAX> {
         let Sensor::Ble { random, addr } = s else {
             continue;
         };
-        let address = Address {
-            kind: if random { AddrKind::RANDOM } else { AddrKind::PUBLIC },
-            addr: BdAddr::new(addr),
-        };
+        let address =
+            Address { kind: if random { AddrKind::RANDOM } else { AddrKind::PUBLIC }, addr: BdAddr::new(addr) };
         let t = match out.iter_mut().find(|t| t.address == address) {
             Some(t) => t,
             None => {
@@ -179,9 +175,7 @@ pub async fn run(bt: BT<'static>, me: &'static identity::Identity, mut device: i
     let address = Address::random(me.ble_address);
     // ~18 KB: static, not in the task's future
     static RESOURCES: StaticCell<HostResources<Ctrl, Pool, LINKS, L2CAP_CHANNELS_MAX>> = StaticCell::new();
-    let stack = trouble_host::new(controller, RESOURCES.init(HostResources::new()))
-        .set_random_address(address)
-        .build();
+    let stack = trouble_host::new(controller, RESOURCES.init(HostResources::new())).set_random_address(address).build();
     let mut runner = stack.runner();
     let central = Mutex::<NoopRawMutex, _>::new(Some(stack.central()));
     let mut table = AttributeTable::new();
@@ -248,7 +242,9 @@ fn set_bonds(stack: &Stack<'_, Ctrl, Pool>) {
 async fn slot(
     stack: &Stack<'_, Ctrl, Pool>,
     server: &Server<'_>,
-    central: &Mutex<NoopRawMutex, Option<Central<'_, Ctrl, Pool>>>, target: Option<&Target>) {
+    central: &Mutex<NoopRawMutex, Option<Central<'_, Ctrl, Pool>>>,
+    target: Option<&Target>,
+) {
     let Some(t) = target else {
         return core::future::pending().await;
     };
@@ -261,10 +257,7 @@ async fn slot(
                 return core::future::pending().await;
             };
             let config = ConnectConfig {
-                scan_config: ScanConfig {
-                    filter_accept_list: &[t.address],
-                    ..Default::default()
-                },
+                scan_config: ScanConfig { filter_accept_list: &[t.address], ..Default::default() },
                 connect_params: Default::default(),
             };
             // the radio is shared by the slots: give it back now and then while the device is away
@@ -460,7 +453,8 @@ async fn serve(
             && let Some(s) = services.first()
         {
             let mut buf = [0; 1];
-            if let Ok(n) = client.read_characteristic_by_uuid(s, &Uuid::new_short(gatt::BATTERY_LEVEL), &mut buf).await {
+            if let Ok(n) = client.read_characteristic_by_uuid(s, &Uuid::new_short(gatt::BATTERY_LEVEL), &mut buf).await
+            {
                 let battery = gatt::battery_level(&buf[..n]);
                 info!("ble: {:?} battery {battery:?}", t.address.addr);
                 set_battery(sensor, battery);
@@ -642,7 +636,8 @@ pub fn found<const N: usize>(role: u8) -> Vec<Heard, N> {
 
 /// The name a device gave (scan or GAP), if heard.
 pub fn name_of(sensor: &Sensor) -> Option<Name> {
-    let from_scan = HEARD.lock(|h| h.borrow().iter().find(|d| d.sensor == *sensor && !d.name.is_empty()).map(|d| d.name.clone()));
+    let from_scan =
+        HEARD.lock(|h| h.borrow().iter().find(|d| d.sensor == *sensor && !d.name.is_empty()).map(|d| d.name.clone()));
     from_scan.or_else(|| LINKED.lock(|l| l.borrow().iter().find(|(s, _)| s == sensor).map(|(_, n)| n.clone())))
 }
 
@@ -769,11 +764,17 @@ impl EventHandler for Seen {
                         (ROLE_POWER, "power"),
                         (ROLE_REMOTE, "remote"),
                     ]
-                        .into_iter()
-                        .filter(|(r, _)| d.roles & r != 0)
-                        .map(|(_, k)| k)
-                        .collect();
-                    info!("ble: found {} {:?} rssi {} dBm: {:?}", d.sensor, d.name.as_str(), d.rssi_dbm, kinds.as_slice());
+                    .into_iter()
+                    .filter(|(r, _)| d.roles & r != 0)
+                    .map(|(_, k)| k)
+                    .collect();
+                    info!(
+                        "ble: found {} {:?} rssi {} dBm: {:?}",
+                        d.sensor,
+                        d.name.as_str(),
+                        d.rssi_dbm,
+                        kinds.as_slice()
+                    );
                 }
             });
         }
@@ -816,9 +817,8 @@ fn app_service(
             rx_store,
         )
         .build();
-    let tx = service
-        .add_characteristic(Uuid::new_long(TX), [CharacteristicProp::Notify], Value::new(), tx_store)
-        .build();
+    let tx =
+        service.add_characteristic(Uuid::new_long(TX), [CharacteristicProp::Notify], Value::new(), tx_store).build();
     service.build();
     (rx, tx)
 }

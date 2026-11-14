@@ -11,9 +11,9 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use crate::config::{settings, utc_offset};
-use crate::{Fs, serial};
 use crate::nrf::{SOUND_BEEP, sound};
 use crate::pairing::{role_sensors, sensor_battery, sensor_values};
+use crate::{Fs, serial};
 
 /// What the screen shows of the ride.
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -175,11 +175,8 @@ impl Ride {
         reason = "littlefs file handles (cache included) on the main stack, once per ride"
     )]
     pub(crate) fn reopen(fs: &Fs<'_>, id: u32, finished: bool) -> Option<Box<Self>> {
-        let res = if finished {
-            recorder::Recorder::reopen_finished(fs, id)
-        } else {
-            recorder::Recorder::reopen(fs, id)
-        };
+        let res =
+            if finished { recorder::Recorder::reopen_finished(fs, id) } else { recorder::Recorder::reopen(fs, id) };
         match res {
             Ok(recorder) => {
                 let t = recorder.summary().totals();
@@ -245,15 +242,9 @@ impl Ride {
     }
 
     pub(crate) fn toggle_pause(&mut self, fs: &Fs<'_>, s: &Status) {
-        let t = s.now_unix()
-            .map_or(self.last_timestamp, fit::timestamp)
-            .max(self.last_timestamp);
+        let t = s.now_unix().map_or(self.last_timestamp, fit::timestamp).max(self.last_timestamp);
         let running = self.recorder.active();
-        let res = if running {
-            self.recorder.pause(fs, t)
-        } else {
-            self.recorder.resume(fs, t)
-        };
+        let res = if running { self.recorder.pause(fs, t) } else { self.recorder.resume(fs, t) };
         self.wrote(fs, res);
         self.last_timestamp = t;
         // the timer follows the key anyway: only the event may be missing from the file
@@ -265,9 +256,7 @@ impl Ride {
 
     /// The rider restarts the timer of an automatic pause.
     pub(crate) fn lift_auto_pause(&mut self, fs: &Fs<'_>, s: &Status) {
-        let t = s.now_unix()
-            .map_or(self.last_timestamp, fit::timestamp)
-            .max(self.last_timestamp);
+        let t = s.now_unix().map_or(self.last_timestamp, fit::timestamp).max(self.last_timestamp);
         let res = self.recorder.lift_auto_pause(fs, t);
         self.wrote(fs, res);
         self.last_timestamp = t;
@@ -278,10 +267,7 @@ impl Ride {
     }
 
     /// Records the latest GNSS epoch if it is new.
-    #[allow(
-        clippy::large_stack_frames,
-        reason = "a fix and a record, once a second from main (215 KB stack)"
-    )]
+    #[allow(clippy::large_stack_frames, reason = "a fix and a record, once a second from main (215 KB stack)")]
     pub(crate) fn sample(&mut self, fs: &Fs<'_>, s: &Status) {
         // Elapsed time keeps advancing even without a new GNSS epoch, using the RTC when needed.
         if let Some(timestamp) = s.now_unix().map(fit::timestamp) {
@@ -312,17 +298,19 @@ impl Ride {
         if self.recorder.auto_paused() != was_paused {
             info!("ride: auto-{}", if self.recorder.auto_paused() { "paused" } else { "resumed" });
         }
-        let min_speed = if config.auto_pause { (u32::from(config.auto_pause_kmh) * 1000).div_ceil(36) } else { recorder::MOVING_MM_S };
-        let distance_cm = self.odometer.update_with_min_speed(timestamp, speed, self.recorder.summary().running(), min_speed);
+        let min_speed = if config.auto_pause {
+            (u32::from(config.auto_pause_kmh) * 1000).div_ceil(36)
+        } else {
+            recorder::MOVING_MM_S
+        };
+        let distance_cm =
+            self.odometer.update_with_min_speed(timestamp, speed, self.recorder.summary().running(), min_speed);
         let record = fit::Record {
             timestamp,
             lat_e7: fix.lat_e7,
             lon_e7: fix.lon_e7,
             // the barometer calibrated on the GNSS; the raw GNSS altitude until then, or without a barometer
-            altitude_dm: s
-                .altimeter
-                .altitude_dm()
-                .or(fix.valid.then_some(fix.alt_dm).flatten()),
+            altitude_dm: s.altimeter.altitude_dm().or(fix.valid.then_some(fix.alt_dm).flatten()),
             speed_mm_s: speed,
             distance_cm: Some(distance_cm),
             temperature_c: s.baro.map(|(c, _)| (c / 100) as i8),
@@ -374,7 +362,8 @@ impl Ride {
                     fit::Source::AntPlus { device_type, number, transmission }
                 }
                 _ => fit::Source::Ble {
-                    device_type: [fit::Source::BLE_HEART_RATE, fit::Source::BLE_SPEED_CADENCE, fit::Source::BLE_POWER][role],
+                    device_type: [fit::Source::BLE_HEART_RATE, fit::Source::BLE_SPEED_CADENCE, fit::Source::BLE_POWER]
+                        [role],
                 },
             };
             let battery_status = match b.status {
@@ -407,18 +396,13 @@ impl Ride {
         // the room for what is buffered and the closing messages
         let res = self.recorder.flush(fs);
         self.wrote(fs, res);
-        let t = s.now_unix()
-            .map_or(self.last_timestamp, fit::timestamp)
-            .max(self.last_timestamp);
+        let t = s.now_unix().map_or(self.last_timestamp, fit::timestamp).max(self.last_timestamp);
         match self.recorder.stop(fs, t, utc_offset(s.now_unix())) {
             Ok(totals) => {
                 info!("ride {id}: saved, {totals:?}");
                 sound(command::SOUND_JINGLE);
             }
-            Err(e) => warn!(
-                "ride {id}: stop failed, littlefs error {} (closed at next boot)",
-                e.code()
-            ),
+            Err(e) => warn!("ride {id}: stop failed, littlefs error {} (closed at next boot)", e.code()),
         }
     }
 

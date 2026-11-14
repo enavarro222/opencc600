@@ -28,11 +28,7 @@ pub fn crc16(data: &[u8]) -> u16 {
     for &b in data {
         crc ^= u16::from(b) << 8;
         for _ in 0..8 {
-            crc = if crc & 0x8000 != 0 {
-                (crc << 1) ^ 0x1021
-            } else {
-                crc << 1
-            };
+            crc = if crc & 0x8000 != 0 { (crc << 1) ^ 0x1021 } else { crc << 1 };
         }
     }
     crc
@@ -53,14 +49,7 @@ pub fn encode(kind: u8, cmd: u8, payload: &[u8], out: &mut [u8]) -> Result<usize
     if out.len() < total {
         return Err(EncodeError::BufferTooSmall);
     }
-    out[..6].copy_from_slice(&[
-        SYNC,
-        payload.len() as u8 + 4,
-        MARK,
-        DIR_ESP_TO_NRF,
-        kind,
-        cmd,
-    ]);
+    out[..6].copy_from_slice(&[SYNC, payload.len() as u8 + 4, MARK, DIR_ESP_TO_NRF, kind, cmd]);
     out[6..6 + payload.len()].copy_from_slice(payload);
     let crc = crc16(&out[..total - 2]);
     out[total - 2..total].copy_from_slice(&crc.to_le_bytes());
@@ -117,11 +106,7 @@ impl Default for Decoder {
 
 impl Decoder {
     pub const fn new() -> Self {
-        Self {
-            buf: [0; MAX_FRAME],
-            len: 0,
-            crc_errors: 0,
-        }
+        Self { buf: [0; MAX_FRAME], len: 0, crc_errors: 0 }
     }
 
     /// Feeds received bytes; `on_frame` is called for every complete, valid frame.
@@ -168,10 +153,7 @@ impl Decoder {
                 self.drop_front(1);
                 continue;
             }
-            let mut frame = Frame {
-                buf: [0; MAX_FRAME],
-                len: total as u8,
-            };
+            let mut frame = Frame { buf: [0; MAX_FRAME], len: total as u8 };
             frame.buf[..total].copy_from_slice(&b[..total]);
             self.drop_front(total);
             return Some(frame);
@@ -215,14 +197,7 @@ impl RtcTime {
     pub fn from_unix(unix: i64) -> Self {
         let (days, secs) = (unix.div_euclid(86_400), unix.rem_euclid(86_400));
         let (year, month, day) = civil_from_days(days);
-        Self {
-            year,
-            month,
-            day,
-            hour: (secs / 3600) as u8,
-            minute: (secs / 60 % 60) as u8,
-            second: (secs % 60) as u8,
-        }
+        Self { year, month, day, hour: (secs / 3600) as u8, minute: (secs / 60 % 60) as u8, second: (secs % 60) as u8 }
     }
 
     /// 0 = Sunday, the value [`command::set_rtc`] expects.
@@ -234,11 +209,7 @@ impl RtcTime {
 
 /// Days since 1970-01-01 of a proleptic Gregorian date (H. Hinnant's `days_from_civil`).
 fn days_from_civil(y: u16, m: u8, d: u8) -> i64 {
-    let (y, m) = if m <= 2 {
-        (y as i64 - 1, m as i64 + 9)
-    } else {
-        (y as i64, m as i64 - 3)
-    };
+    let (y, m) = if m <= 2 { (y as i64 - 1, m as i64 + 9) } else { (y as i64, m as i64 - 3) };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
     let doy = (153 * m + 2) / 5 + d as i64 - 1;
@@ -374,10 +345,7 @@ impl Message {
     fn try_parse(frame: &Frame) -> Option<Message> {
         let p = frame.payload();
         Some(match (frame.cmd(), *p.first()?) {
-            (0x00, 0x52) => Message::Battery {
-                millivolts: u16_at(p, 4)?,
-                percent: *p.get(6)?,
-            },
+            (0x00, 0x52) => Message::Battery { millivolts: u16_at(p, 4)?, percent: *p.get(6)? },
             (0x00, 0x53) => {
                 let t = p.get(2..8)?;
                 Message::Rtc(RtcTime {
@@ -389,11 +357,7 @@ impl Message {
                     year: 1900 + u16::from(t[5]),
                 })
             }
-            (0x01, 0x01) => Message::Version {
-                major: *p.get(7)?,
-                minor: *p.get(8)?,
-                patch: *p.get(9)?,
-            },
+            (0x01, 0x01) => Message::Version { major: *p.get(7)?, minor: *p.get(8)?, patch: *p.get(9)? },
             (CMD_SYS, 0x49) => Message::Key {
                 key: *p.get(1)?,
                 action: match *p.get(6)? {
@@ -418,10 +382,9 @@ impl Message {
                 rssi_dbm: *p.get(6)? as i8,
                 end: *p.get(7)? == 0,
             },
-            (t, _) if frame.kind() == 4 && ant::DEVICE_TYPES.contains(&t) => Message::AntPage {
-                device_type: t,
-                page: p.get(..8)?.try_into().ok()?,
-            },
+            (t, _) if frame.kind() == 4 && ant::DEVICE_TYPES.contains(&t) => {
+                Message::AntPage { device_type: t, page: p.get(..8)?.try_into().ok()? }
+            }
             (CMD_SYS, 0xE2) if p.get(1) == Some(&2) => Message::PowerOnReason(*p.get(5)?),
             (CMD_SYS, 0xF0) if p.get(1) == Some(&2) => Message::Status(*p.get(2)?),
             (CMD_SYS, 0xF1) => match *p.get(1)? {
@@ -431,14 +394,10 @@ impl Message {
                     centi_celsius: u16_at(p, 2)? as i16,
                     centi_pascal: u32::from_le_bytes(p.get(4..8)?.try_into().ok()?),
                 },
-                0x04 => Message::Light {
-                    param: u32::from_le_bytes(p.get(2..6)?.try_into().ok()?),
-                    level: u16_at(p, 6)?,
-                },
-                sub => Message::Stream {
-                    sub,
-                    data: p.get(2..8)?.try_into().ok()?,
-                },
+                0x04 => {
+                    Message::Light { param: u32::from_le_bytes(p.get(2..6)?.try_into().ok()?), level: u16_at(p, 6)? }
+                }
+                sub => Message::Stream { sub, data: p.get(2..8)?.try_into().ok()? },
             },
             _ => return None,
         })
@@ -521,16 +480,7 @@ pub mod command {
     /// is 1..12 here (writing month - 1 moved the RTC back one month).
     pub fn set_rtc(t: &RtcTime, weekday: u8) -> [u8; CTRL_FRAME] {
         let mut out = [0; CTRL_FRAME];
-        let payload = [
-            0x53,
-            0xFF,
-            t.second,
-            t.minute,
-            t.hour,
-            t.day | (weekday << 5),
-            t.month,
-            (t.year - 1900) as u8,
-        ];
+        let payload = [0x53, 0xFF, t.second, t.minute, t.hour, t.day | (weekday << 5), t.month, (t.year - 1900) as u8];
         encode(TYPE_SET, 0x00, &payload, &mut out).unwrap();
         out
     }

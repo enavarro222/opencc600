@@ -30,11 +30,7 @@ pub(crate) const READ_AHEAD: u16 = protocol_cc600::MAX_PAYLOAD as u16;
 
 /// Bytes free for rides (the logs give way to them), as last read.
 fn storage_free() -> Option<usize> {
-    crate::STATUS
-        .lock(Cell::get)
-        .storage
-        .and_then(|r| r.ok())
-        .map(|(_, free, _)| usize::from(free) * storage::BLOCK)
+    crate::STATUS.lock(Cell::get).storage.and_then(|r| r.ok()).map(|(_, free, _)| usize::from(free) * storage::BLOCK)
 }
 
 /// Blocks of the flash free as last read, the logs not counted (they give way to rides, not to a map); `u32::MAX`

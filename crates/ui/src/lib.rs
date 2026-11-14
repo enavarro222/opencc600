@@ -14,9 +14,9 @@
 #![no_std]
 
 mod draw;
-pub mod light;
 pub mod fonts;
 pub mod history;
+pub mod light;
 mod map;
 pub mod nav;
 
@@ -458,10 +458,7 @@ pub struct Hint {
 
 impl Hint {
     const fn new(text: &'static str) -> Self {
-        Self {
-            text,
-            kind: Kind::Plain,
-        }
+        Self { text, kind: Kind::Plain }
     }
 
     const fn kind(mut self, kind: Kind) -> Self {
@@ -777,10 +774,7 @@ pub struct Profile {
 
 impl Default for Profile {
     fn default() -> Self {
-        Self {
-            points: [0; PROFILE],
-            len: 0,
-        }
+        Self { points: [0; PROFILE], len: 0 }
     }
 }
 
@@ -888,9 +882,7 @@ impl Ui {
         Self {
             screen: Screen::Home,
             back: Screen::Home,
-            pages: Pages {
-                list: [None; MAX_PAGES],
-            },
+            pages: Pages { list: [None; MAX_PAGES] },
             page: 0,
             item: 0,
             list_item: 0,
@@ -973,9 +965,7 @@ impl Ui {
         if changed && !self.pages.is_empty() {
             let shown = self.page();
             self.pages = self.next_pages();
-            self.page = (0..self.pages.len())
-                .find(|&i| self.pages.get(i) == shown)
-                .unwrap_or(0) as u8;
+            self.page = (0..self.pages.len()).find(|&i| self.pages.get(i) == shown).unwrap_or(0) as u8;
         }
     }
 
@@ -1130,22 +1120,12 @@ impl Ui {
             _ => None,
         };
         let items: &[Option<Item>] = match self.screen {
-            Screen::Menu => &[
-                route,
-                Some(Item::Sensors),
-                Some(Item::Rides),
-                Some(Item::Status),
-                Some(Item::About),
-            ],
+            Screen::Menu => &[route, Some(Item::Sensors), Some(Item::Rides), Some(Item::Status), Some(Item::About)],
             // a strap that drops during a ride is paired again from the pause, the route set aside there too
             // abandoning last, the furthest from the first entry
-            Screen::PauseMenu => &[
-                Some(Item::Sensors),
-                route,
-                Some(Item::PowerOff),
-                Some(Item::Status),
-                Some(Item::Discard),
-            ],
+            Screen::PauseMenu => {
+                &[Some(Item::Sensors), route, Some(Item::PowerOff), Some(Item::Status), Some(Item::Discard)]
+            }
             Screen::RideMenu => &[Some(Item::Resume), Some(Item::Delete)],
             _ => &[],
         };
@@ -1425,14 +1405,8 @@ impl Ui {
         if self.screen == Charging {
             self.charge_ms = (now_ms % CHARGE_CYCLE_MS) as u16;
         }
-        self.power_zone.update(
-            view.power_3s_w.and_then(|w| view.power_zones.zone(w, view.ftp_w)),
-            now_ms,
-        );
-        self.hr_zone.update(
-            view.heart_rate.and_then(|bpm| view.hr_zones.zone(bpm as u16, view.hr_max)),
-            now_ms,
-        );
+        self.power_zone.update(view.power_3s_w.and_then(|w| view.power_zones.zone(w, view.ftp_w)), now_ms);
+        self.hr_zone.update(view.heart_rate.and_then(|bpm| view.hr_zones.zone(bpm as u16, view.hr_max)), now_ms);
         // a ride deleted: the next one takes its place, the last one when it was the last
         self.ride_item = self.ride_item.min(view.rides.count.saturating_sub(1));
         // still: no speed (GNSS or wheel), no pedalling; without a fix (indoors, a café) it is still too
@@ -1448,9 +1422,7 @@ impl Ui {
             (false, _, _) | (true, true, _) => None,
             (true, false, since) => Some(since.unwrap_or(now_ms)),
         };
-        let power_off = self
-            .still_since
-            .is_some_and(|since| now_ms.saturating_sub(since) >= self.auto_off_ms);
+        let power_off = self.still_since.is_some_and(|since| now_ms.saturating_sub(since) >= self.auto_off_ms);
         if power_off {
             self.still_since = None;
         }
@@ -1463,10 +1435,7 @@ impl Ui {
             (Ride, Some(false)) => Paused,
             (s, _) => s,
         };
-        if self.scroll
-            && self.screen == Ride
-            && now_ms.saturating_sub(self.scrolled_at) >= self.scroll_ms
-        {
+        if self.scroll && self.screen == Ride && now_ms.saturating_sub(self.scrolled_at) >= self.scroll_ms {
             self.next_page();
             self.scrolled_at = now_ms;
         }
@@ -1497,7 +1466,9 @@ impl Ui {
                 };
                 Some((title, Line::new(format_args!("La sortie n'est plus enregistrée"))))
             }
-            (true, false, _) if self.had_fix => Some(("GPS perdu", Line::new(format_args!("Distance en attente du GPS")))),
+            (true, false, _) if self.had_fix => {
+                Some(("GPS perdu", Line::new(format_args!("Distance en attente du GPS"))))
+            }
             (true, false, _) => Some(("Recherche du GPS", Line::new(format_args!("La distance part au fix")))),
             // the distance, then: the wrong route followed by mistake is set aside from the pause menu (the device
             // never drops it)
@@ -1521,13 +1492,8 @@ impl Ui {
                 self.banner = Some(Banner { detail, ..b });
             }
             (Some((title, detail)), _) => {
-                self.banner = Some(Banner {
-                    kind: BannerKind::Attention,
-                    title,
-                    detail,
-                    since_ms: now_ms,
-                    bar_permille: 0,
-                });
+                self.banner =
+                    Some(Banner { kind: BannerKind::Attention, title, detail, since_ms: now_ms, bar_permille: 0 });
             }
             (None, Some(b)) if b.kind == BannerKind::Attention => {
                 self.banner = None;
@@ -1544,7 +1510,13 @@ impl Ui {
             _ => {}
         }
         // the long press to the map, told once the ride rolls with a fix (no other banner then)
-        if riding && fix && !view.ride.auto_paused && !self.map_told && self.map_page().is_some() && self.banner.is_none() {
+        if riding
+            && fix
+            && !view.ride.auto_paused
+            && !self.map_told
+            && self.map_page().is_some()
+            && self.banner.is_none()
+        {
             self.map_told = true;
             self.inform(MAP_TOLD, Line::new(format_args!("Maintiens la touche bas gauche")), now_ms);
         }
@@ -1570,15 +1542,13 @@ impl Ui {
         const NEXT: Hint = Hint::new("Suivant \u{e00a}");
         const MENU: Hint = Hint::new("\u{e009} Menu");
         match self.screen {
-            Home => [
-                Hint::new("\u{e005} Maintenir"),
-                MENU,
-                Hint::new("Démarrer").kind(Kind::Go),
-            ],
+            Home => [Hint::new("\u{e005} Maintenir"), MENU, Hint::new("Démarrer").kind(Kind::Go)],
             Menu | PauseMenu | RideMenu => {
                 let (items, at) = self.menu(view);
                 match items[at as usize] {
-                    Some(item @ (Item::Discard | Item::Delete)) => [BACK, NEXT, Hint::new(item.action()).kind(Kind::Danger)],
+                    Some(item @ (Item::Discard | Item::Delete)) => {
+                        [BACK, NEXT, Hint::new(item.action()).kind(Kind::Danger)]
+                    }
                     Some(item) => [BACK, NEXT, Hint::new(item.action()).kind(Kind::Select)],
                     None => [BACK, NEXT, NOTHING],
                 }
@@ -1614,34 +1584,22 @@ impl Ui {
             ],
             Ride if view.ride.auto_paused => [Hint::new("Terminer…"), self.page_key(), pause_key(view)],
             Ride => [
-                Hint::new(if self.scroll {
-                    "\u{e00c} Défil. oui"
-                } else {
-                    "\u{e00c} Défil. non"
-                }),
+                Hint::new(if self.scroll { "\u{e00c} Défil. oui" } else { "\u{e00c} Défil. non" }),
                 self.page_key(),
                 pause_key(view),
             ],
-            Paused | Resume => [
-                MENU,
-                Hint::new("Terminer…"),
-                Hint::new("Reprendre").kind(Kind::Go),
-            ],
-            ConfirmStop => [
-                Hint::new("\u{e003} Annuler"),
-                Hint::new("Annuler"),
-                Hint::new("Enregistrer").kind(Kind::Select),
-            ],
+            Paused | Resume => [MENU, Hint::new("Terminer…"), Hint::new("Reprendre").kind(Kind::Go)],
+            ConfirmStop => {
+                [Hint::new("\u{e003} Annuler"), Hint::new("Annuler"), Hint::new("Enregistrer").kind(Kind::Select)]
+            }
             ConfirmEmpty => [
                 Hint::new("\u{e003} Annuler"),
                 Hint::new("Enregistrer"),
                 Hint::new("Effacer \u{e007}").kind(Kind::Danger),
             ],
-            ConfirmDiscard => [
-                Hint::new("\u{e003} Annuler"),
-                Hint::new("Annuler"),
-                Hint::new("Effacer…").kind(Kind::Danger),
-            ],
+            ConfirmDiscard => {
+                [Hint::new("\u{e003} Annuler"), Hint::new("Annuler"), Hint::new("Effacer…").kind(Kind::Danger)]
+            }
             ConfirmDiscardAgain => [
                 Hint::new("\u{e003} Annuler"),
                 Hint::new("Effacer \u{e007}").kind(Kind::Danger),
@@ -1661,20 +1619,14 @@ impl Ui {
                     None => [BACK, NOTHING, NOTHING],
                 }
             }
-            ConfirmDelete => [
-                Hint::new("\u{e003} Annuler"),
-                Hint::new("Annuler"),
-                Hint::new("Supprimer").kind(Kind::Danger),
-            ],
+            ConfirmDelete => {
+                [Hint::new("\u{e003} Annuler"), Hint::new("Annuler"), Hint::new("Supprimer").kind(Kind::Danger)]
+            }
             // no key acts while the ride is being saved
             Saved if view.saving => [NOTHING, NOTHING, NOTHING],
             Saved => [
                 NOTHING,
-                if view.resumable {
-                    Hint::new("Reprendre")
-                } else {
-                    NOTHING
-                },
+                if view.resumable { Hint::new("Reprendre") } else { NOTHING },
                 Hint::new("OK").kind(Kind::Select),
             ],
         }
@@ -1877,20 +1829,14 @@ mod tests {
 
     #[test]
     fn a_finished_ride_is_resumed_from_the_end_screen_or_the_rides_screen() {
-        let resumable = View {
-            resumable: true,
-            ..view()
-        };
+        let resumable = View { resumable: true, ..view() };
         let mut ui = Ui::new();
         press(&mut ui, BottomRight);
         press(&mut ui, BottomRight);
         press(&mut ui, BottomLeft);
         press(&mut ui, BottomRight);
         assert_eq!(ui.screen(), Screen::Saved);
-        assert_eq!(
-            ui.key(BottomLeft, Click, 0, &resumable),
-            Some(Command::ResumeLast)
-        );
+        assert_eq!(ui.key(BottomLeft, Click, 0, &resumable), Some(Command::ResumeLast));
         assert_eq!(ui.screen(), Screen::Ride);
         // the home menu never offers it: it reads as a ride in progress
         let mut ui = Ui::new();
@@ -2276,13 +2222,7 @@ mod tests {
 
     #[test]
     fn pairing_and_forgetting_a_sensor() {
-        let found = |n| {
-            Some(Found {
-                name: Line::new(format_args!("{n}")),
-                rssi_dbm: -60,
-                paired: false,
-            })
-        };
+        let found = |n| Some(Found { name: Line::new(format_args!("{n}")), rssi_dbm: -60, paired: false });
         let mut v = view();
         v.sensors.found = [found("Polar H10"), found("HRM-Pro"), None, None];
         let mut ui = Ui::new();
@@ -2540,13 +2480,7 @@ mod tests {
 
     #[test]
     fn gnss_banners() {
-        let searching = View {
-            gnss: Gnss::Searching {
-                in_view: 5,
-                progress: 40,
-            },
-            ..Default::default()
-        };
+        let searching = View { gnss: Gnss::Searching { in_view: 5, progress: 40 }, ..Default::default() };
         let mut ui = Ui::new();
         press(&mut ui, BottomRight);
         ui.tick(0, Some(true), &searching);
@@ -2558,10 +2492,7 @@ mod tests {
         assert_eq!(ui.banner().unwrap().title, "GPS perdu");
         ui.tick(300, Some(true), &view());
         let b = ui.banner().unwrap();
-        assert_eq!(
-            (b.kind, b.title, b.detail.as_str()),
-            (BannerKind::Info, "GPS retrouvé", "9 satellites")
-        );
+        assert_eq!((b.kind, b.title, b.detail.as_str()), (BannerKind::Info, "GPS retrouvé", "9 satellites"));
         ui.tick(300 + INFO_MS, Some(true), &view());
         assert_eq!(ui.banner(), None);
     }
@@ -2636,12 +2567,8 @@ mod tests {
     #[test]
     fn pairing_a_remote_learns_its_buttons() {
         let mut v = view();
-        v.sensors.found = [
-            Some(Found { name: Line::new(format_args!("BLE-M3")), rssi_dbm: -50, paired: false }),
-            None,
-            None,
-            None,
-        ];
+        v.sensors.found =
+            [Some(Found { name: Line::new(format_args!("BLE-M3")), rssi_dbm: -50, paired: false }), None, None, None];
         let mut ui = Ui::new();
         press(&mut ui, BottomLeft); // menu
         ui.key(BottomRight, Click, 0, &v);

@@ -31,10 +31,7 @@ fn crc_is_xmodem() {
 #[test]
 fn vendor_precomputed_frame() {
     // `mg_panel_axs1523_reset` (C706): LCD reset pulse, frame stored in the vendor firmware with its CRC.
-    let vendor = [
-        0xA5, 0x0C, 0x6F, 0xF1, 0x02, 0x10, 0xE2, 0x02, 0x09, 0x00, 0x00, 0x02, 0x00, 0x00, 0x7A,
-        0x3C,
-    ];
+    let vendor = [0xA5, 0x0C, 0x6F, 0xF1, 0x02, 0x10, 0xE2, 0x02, 0x09, 0x00, 0x00, 0x02, 0x00, 0x00, 0x7A, 0x3C];
     let mut out = [0; 16];
     let n = encode(2, 0x10, &vendor[6..14], &mut out).unwrap();
     assert_eq!(&out[..n], &vendor);
@@ -44,25 +41,12 @@ fn vendor_precomputed_frame() {
 #[test]
 fn commands() {
     let on = command::power_on();
-    assert_eq!(
-        &on[..14],
-        &[
-            0xA5, 0x0C, 0x6F, 0xF1, 0x02, 0x10, 0xE2, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00
-        ]
-    );
+    assert_eq!(&on[..14], &[0xA5, 0x0C, 0x6F, 0xF1, 0x02, 0x10, 0xE2, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00]);
     assert_eq!(command::check_power_on_reason()[4], 1);
     assert_eq!(command::power_off()[11], 0);
     let jingle = command::misc(command::SOUND_JINGLE);
-    assert_eq!(
-        &jingle[6..14],
-        &[0xE2, 0x01, 0x17, 0x00, 0x00, 0x00, 0x00, 0x00]
-    );
-    for f in [
-        on,
-        command::check_power_on_reason(),
-        command::power_off(),
-        command::gps_power(1),
-    ] {
+    assert_eq!(&jingle[6..14], &[0xE2, 0x01, 0x17, 0x00, 0x00, 0x00, 0x00, 0x00]);
+    for f in [on, command::check_power_on_reason(), command::power_off(), command::gps_power(1)] {
         assert_eq!(frames(&f).len(), 1);
     }
 }
@@ -70,209 +54,89 @@ fn commands() {
 #[test]
 fn set_rtc_mirrors_the_rtc_frame() {
     // checked on the CC600: the nRF then reports this time back, month 0-based as usual
-    let t = RtcTime {
-        year: 2026,
-        month: 10,
-        day: 19,
-        hour: 8,
-        minute: 40,
-        second: 27,
-    };
+    let t = RtcTime { year: 2026, month: 10, day: 19, hour: 8, minute: 40, second: 27 };
     let f = command::set_rtc(&t, 1);
-    assert_eq!(
-        &f[..14],
-        &[
-            0xA5,
-            0x0C,
-            0x6F,
-            0xF1,
-            0x02,
-            0x00,
-            0x53,
-            0xFF,
-            27,
-            40,
-            8,
-            19 | 1 << 5,
-            10,
-            126
-        ]
-    );
+    assert_eq!(&f[..14], &[0xA5, 0x0C, 0x6F, 0xF1, 0x02, 0x00, 0x53, 0xFF, 27, 40, 8, 19 | 1 << 5, 10, 126]);
     assert_eq!(frames(&f).len(), 1);
 }
 
 #[test]
 fn battery() {
-    let m = parse_one(&[
-        0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x00, 0x52, 0xFF, 0xFF, 0xFF, 0xF7, 0x10, 0x64, 0xFF,
-    ]);
-    assert_eq!(
-        m,
-        Message::Battery {
-            millivolts: 4343,
-            percent: 100
-        }
-    );
+    let m = parse_one(&[0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x00, 0x52, 0xFF, 0xFF, 0xFF, 0xF7, 0x10, 0x64, 0xFF]);
+    assert_eq!(m, Message::Battery { millivolts: 4343, percent: 100 });
 }
 
 #[test]
 fn status() {
-    let m = parse_one(&[
-        0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0xF0, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    ]);
+    let m = parse_one(&[0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0xF0, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
     assert_eq!(m, Message::Status(0));
 }
 
 #[test]
 fn power_on_replies() {
-    let ack = parse_one(&[
-        0xA5, 0x0C, 0x6F, 0xF1, 0x05, 0x10, 0xE2, 0x02, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
-    ]);
+    let ack = parse_one(&[0xA5, 0x0C, 0x6F, 0xF1, 0x05, 0x10, 0xE2, 0x02, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00]);
     assert_eq!(ack, Message::Ack);
-    let reason = parse_one(&[
-        0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0xE2, 0x02, 0x00, 0x00, 0xFF, 0x04, 0x00, 0xFF,
-    ]);
+    let reason = parse_one(&[0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0xE2, 0x02, 0x00, 0x00, 0xFF, 0x04, 0x00, 0xFF]);
     assert_eq!(reason, Message::PowerOnReason(4));
 }
 
 #[test]
 fn version() {
-    let m = parse_one(&[
-        0xA5, 0x0E, 0x6F, 0xF1, 0x04, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02,
-        0x13,
-    ]);
-    assert_eq!(
-        m,
-        Message::Version {
-            major: 0,
-            minor: 2,
-            patch: 19
-        }
-    );
+    let m =
+        parse_one(&[0xA5, 0x0E, 0x6F, 0xF1, 0x04, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x13]);
+    assert_eq!(m, Message::Version { major: 0, minor: 2, patch: 19 });
 }
 
 #[test]
 fn rtc() {
     // `.. 3A 0C 91 08 7E` = 2026-09-17 12:58 UTC (day byte 0x91 & 0x1F = 17).
-    let m = parse_one(&[
-        0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x00, 0x53, 0xFF, 0x05, 0x3A, 0x0C, 0x91, 0x08, 0x7E,
-    ]);
-    let want = RtcTime {
-        year: 2026,
-        month: 9,
-        day: 17,
-        hour: 12,
-        minute: 58,
-        second: 5,
-    };
+    let m = parse_one(&[0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x00, 0x53, 0xFF, 0x05, 0x3A, 0x0C, 0x91, 0x08, 0x7E]);
+    let want = RtcTime { year: 2026, month: 9, day: 17, hour: 12, minute: 58, second: 5 };
     assert_eq!(m, Message::Rtc(want));
 }
 
 #[test]
 fn keys() {
-    let key = |idx, evt| {
-        parse_one(&[
-            0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0x49, idx, 0, 0, 0, 0, evt, 0x80,
-        ])
-    };
-    assert_eq!(
-        key(0, 1),
-        Message::Key {
-            key: 0,
-            action: KeyAction::Click
-        }
-    );
-    assert_eq!(
-        key(1, 4),
-        Message::Key {
-            key: 1,
-            action: KeyAction::LongPress
-        }
-    );
-    assert_eq!(
-        key(2, 5),
-        Message::Key {
-            key: 2,
-            action: KeyAction::LongRelease
-        }
-    );
-    assert_eq!(
-        key(2, 9),
-        Message::Key {
-            key: 2,
-            action: KeyAction::Other(9)
-        }
-    );
+    let key = |idx, evt| parse_one(&[0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0x49, idx, 0, 0, 0, 0, evt, 0x80]);
+    assert_eq!(key(0, 1), Message::Key { key: 0, action: KeyAction::Click });
+    assert_eq!(key(1, 4), Message::Key { key: 1, action: KeyAction::LongPress });
+    assert_eq!(key(2, 5), Message::Key { key: 2, action: KeyAction::LongRelease });
+    assert_eq!(key(2, 9), Message::Key { key: 2, action: KeyAction::Other(9) });
 }
 
 #[test]
 fn baro() {
     // `AD 0B` = 29.89 °C, `BC 2B 92 00` = 957.9 hPa.
-    let m = parse_one(&[
-        0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0xF1, 0x03, 0xAD, 0x0B, 0xBC, 0x2B, 0x92, 0x00,
-    ]);
-    assert_eq!(
-        m,
-        Message::Baro {
-            centi_celsius: 2989,
-            centi_pascal: 9_579_452
-        }
-    );
+    let m = parse_one(&[0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0xF1, 0x03, 0xAD, 0x0B, 0xBC, 0x2B, 0x92, 0x00]);
+    assert_eq!(m, Message::Baro { centi_celsius: 2989, centi_pascal: 9_579_452 });
 }
 
 #[test]
 fn cc600_stream_subtypes() {
     // CC600 (nRF fw 1.2.16), 3.3 Hz each: 04 = ambient light, 0A = unknown.
-    let m = parse_one(&[
-        0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0xF1, 0x04, 0x58, 0x02, 0x00, 0x00, 0x28, 0x04,
-    ]);
-    assert_eq!(
-        m,
-        Message::Light {
-            level: 0x0428,
-            param: 600
-        }
-    );
-    let m = parse_one(&[
-        0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0xF1, 0x0A, 0xB4, 0x0B, 0x00, 0x00, 0x00, 0x00,
-    ]);
-    assert_eq!(
-        m,
-        Message::Stream {
-            sub: 0x0A,
-            data: [0xB4, 0x0B, 0, 0, 0, 0]
-        }
-    );
+    let m = parse_one(&[0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0xF1, 0x04, 0x58, 0x02, 0x00, 0x00, 0x28, 0x04]);
+    assert_eq!(m, Message::Light { level: 0x0428, param: 600 });
+    let m = parse_one(&[0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0xF1, 0x0A, 0xB4, 0x0B, 0x00, 0x00, 0x00, 0x00]);
+    assert_eq!(m, Message::Stream { sub: 0x0A, data: [0xB4, 0x0B, 0, 0, 0, 0] });
 }
 
 #[test]
 fn cc600_frames_with_their_crc() {
     // Received as is on the CC600, CRC included.
-    let f = [
-        0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0xF1, 0x04, 0x58, 0x02, 0x00, 0x00, 0x28, 0x04, 0x3D,
-        0xCB,
-    ];
+    let f = [0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0xF1, 0x04, 0x58, 0x02, 0x00, 0x00, 0x28, 0x04, 0x3D, 0xCB];
     assert_eq!(frames(&f).len(), 1);
-    let f = [
-        0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0xF1, 0x0A, 0xB4, 0x0B, 0x00, 0x00, 0x00, 0x00, 0xD9,
-        0x1E,
-    ];
+    let f = [0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x10, 0xF1, 0x0A, 0xB4, 0x0B, 0x00, 0x00, 0x00, 0x00, 0xD9, 0x1E];
     assert_eq!(frames(&f).len(), 1);
 }
 
 #[test]
 fn short_payload_is_unknown() {
-    assert_eq!(
-        parse_one(&[0xA5, 0x06, 0x6F, 0xF1, 0x04, 0x00, 0x52, 0xFF]),
-        Message::Unknown
-    );
+    assert_eq!(parse_one(&[0xA5, 0x06, 0x6F, 0xF1, 0x04, 0x00, 0x52, 0xFF]), Message::Unknown);
 }
 
 #[test]
 fn resync_after_garbage_and_bad_crc() {
-    let good = with_crc(&[
-        0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x00, 0x52, 0xFF, 0xFF, 0xFF, 0xF7, 0x10, 0x64, 0xFF,
-    ]);
+    let good = with_crc(&[0xA5, 0x0C, 0x6F, 0xF1, 0x04, 0x00, 0x52, 0xFF, 0xFF, 0xFF, 0xF7, 0x10, 0x64, 0xFF]);
     let mut bad = good.clone();
     bad[10] ^= 0xFF;
     let mut stream = vec![0x00, 0xA5, 0xA5, 0x13];
@@ -326,24 +190,14 @@ proptest! {
 
 #[test]
 fn rtc_time_arithmetic() {
-    let t = |year, month, day, hour, minute, second| RtcTime {
-        year,
-        month,
-        day,
-        hour,
-        minute,
-        second,
-    };
+    let t = |year, month, day, hour, minute, second| RtcTime { year, month, day, hour, minute, second };
     assert_eq!(t(1970, 1, 1, 0, 0, 0).unix(), 0);
     assert_eq!(t(2026, 10, 19, 8, 40, 27).unix(), 1_792_399_227);
     assert_eq!(t(2000, 2, 29, 0, 0, 0).unix(), 951_782_400);
     assert_eq!(t(1970, 1, 1, 0, 0, 0).weekday(), 4); // Thursday
     assert_eq!(t(2026, 10, 19, 0, 0, 0).weekday(), 1); // Monday
     assert_eq!(t(2024, 2, 29, 0, 0, 0).weekday(), 4);
-    assert_eq!(
-        t(2026, 3, 1, 0, 0, 0).unix() - t(2026, 2, 28, 0, 0, 0).unix(),
-        86_400
-    );
+    assert_eq!(t(2026, 3, 1, 0, 0, 0).unix() - t(2026, 2, 28, 0, 0, 0).unix(), 86_400);
 }
 
 proptest! {
@@ -356,10 +210,7 @@ proptest! {
 #[test]
 fn rtc_time_from_unix() {
     let t = RtcTime::from_unix(1_792_399_227);
-    assert_eq!(
-        (t.year, t.month, t.day, t.hour, t.minute, t.second),
-        (2026, 10, 19, 8, 40, 27)
-    );
+    assert_eq!((t.year, t.month, t.day, t.hour, t.minute, t.second), (2026, 10, 19, 8, 40, 27));
     let leap = RtcTime::from_unix(951_782_400);
     assert_eq!((leap.year, leap.month, leap.day), (2000, 2, 29));
 }
@@ -367,10 +218,7 @@ fn rtc_time_from_unix() {
 #[test]
 fn ant_commands() {
     // c606-oss `ant_connect` / `ant_disconnect` / `ant_scan`
-    assert_eq!(
-        &command::ant_open(121, 0x3039, 1)[4..14],
-        &[0x02, 0x01, 0x17, 121, 0x39, 0x30, 0x01, 0x00, 25, 0x00]
-    );
+    assert_eq!(&command::ant_open(121, 0x3039, 1)[4..14], &[0x02, 0x01, 0x17, 121, 0x39, 0x30, 0x01, 0x00, 25, 0x00]);
     assert_eq!(&command::ant_close(120)[4..14], &[0x02, 0x01, 0x17, 120, 0, 0, 0, 1, 0, 0]);
     assert_eq!(&command::ant_scan(30)[4..14], &[0x02, 0x10, 0xE1, 0x02, 0x00, 30, 0, 0xFF, 0, 0]);
     // the vendor's power meter calibration: page 0x01 "manual zero" to the type 11 channel
@@ -378,7 +226,8 @@ fn ant_commands() {
         &command::ant_send(11, [0x01, 0xAA, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])[4..14],
         &[0x02, 0x0B, 0x01, 0xAA, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]
     );
-    for f in [command::ant_open(11, 1, 5), command::ant_close(11), command::ant_scan(0), command::ant_send(11, [0; 8])] {
+    for f in [command::ant_open(11, 1, 5), command::ant_close(11), command::ant_scan(0), command::ant_send(11, [0; 8])]
+    {
         assert_eq!(frames(&f).len(), 1);
     }
 }
@@ -402,18 +251,9 @@ fn ant_frames_seen_on_the_cc600() {
         })
         .collect();
     assert_eq!(msgs[0], Message::Ack);
-    assert_eq!(
-        msgs[1],
-        Message::AntChannel { device_type: 0, number_low: 0, transmission: 0x1E, state: 5 }
-    );
-    assert_eq!(
-        msgs[2],
-        Message::AntChannel { device_type: 0, number_low: 0xE7, transmission: 0x20, state: 4 }
-    );
-    assert_eq!(
-        msgs[3],
-        Message::AntFound { device_type: 0, number: 0, transmission: 0, rssi_dbm: 0, end: true }
-    );
+    assert_eq!(msgs[1], Message::AntChannel { device_type: 0, number_low: 0, transmission: 0x1E, state: 5 });
+    assert_eq!(msgs[2], Message::AntChannel { device_type: 0, number_low: 0xE7, transmission: 0x20, state: 4 });
+    assert_eq!(msgs[3], Message::AntFound { device_type: 0, number: 0, transmission: 0, rssi_dbm: 0, end: true });
 }
 
 #[test]

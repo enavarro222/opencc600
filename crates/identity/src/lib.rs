@@ -24,11 +24,7 @@ impl Identity {
     /// `nvs`: the content of the `nvs` partition (empty when unreadable); `mac`: the base MAC address.
     pub fn new(nvs: &[u8], mac: [u8; 6]) -> Self {
         let model = Model::from_nvs(nvs);
-        Identity {
-            model,
-            name: Name::new(model, mac),
-            ble_address: ble_address(mac),
-        }
+        Identity { model, name: Name::new(model, mac), ble_address: ble_address(mac) }
     }
 }
 
@@ -140,14 +136,11 @@ mod nvs {
 
     /// A blob of one chunk (all the vendor's are under 4 KB): its index entry says which chunk version is current.
     pub fn find_blob<'a>(nvs: &'a [u8], namespace: &[u8], key: &[u8]) -> Option<&'a [u8]> {
-        let ns = entries(nvs)
-            .find(|e| e.ns == NS_INDEX && e.kind == TYPE_U8 && e.key == namespace)?
-            .data[0];
-        let index =
-            entries(nvs).find(|e| e.ns == ns && e.kind == TYPE_BLOB_INDEX && e.key == key)?;
+        let ns = entries(nvs).find(|e| e.ns == NS_INDEX && e.kind == TYPE_U8 && e.key == namespace)?.data[0];
+        let index = entries(nvs).find(|e| e.ns == ns && e.kind == TYPE_BLOB_INDEX && e.key == key)?;
         let start = index.data[5];
-        let chunk = entries(nvs)
-            .find(|e| e.ns == ns && e.kind == TYPE_BLOB_DATA && e.key == key && e.chunk == start)?;
+        let chunk =
+            entries(nvs).find(|e| e.ns == ns && e.kind == TYPE_BLOB_DATA && e.key == key && e.chunk == start)?;
         let size = usize::from(u16::from_le_bytes([chunk.data[0], chunk.data[1]]));
         if size > usize::from(chunk.span).saturating_sub(1) * ENTRY {
             return None;

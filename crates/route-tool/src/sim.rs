@@ -112,11 +112,8 @@ pub fn run(gpx_path: &str, out: &str, every_s: u32, map_path: Option<&str>) {
         }
         let (a, b) = (pts[seg], pts[seg + 1]);
         let f = ((t as f64 - times[seg]) / (times[seg + 1] - times[seg]).max(1e-9)).clamp(0.0, 1.0);
-        let (x, y, ele) = (
-            a.0 as f64 + (b.0 - a.0) as f64 * f,
-            a.1 as f64 + (b.1 - a.1) as f64 * f,
-            a.2 + (b.2 - a.2) * f,
-        );
+        let (x, y, ele) =
+            (a.0 as f64 + (b.0 - a.0) as f64 * f, a.1 as f64 + (b.1 - a.1) as f64 * f, a.2 + (b.2 - a.2) * f);
         let (xi, yi) = (x.round() as i32, y.round() as i32);
         // speed and course from the last second, distance like the firmware's odometer (moving only)
         let (speed, course) = match last {
@@ -242,13 +239,7 @@ mod tests {
         let restored = unproject(&route, x, y).unwrap();
 
         // The route plane is quantized to decimetres, so allow about 15 cm of coordinate error.
-        assert!(
-            position.0.abs_diff(restored.0) <= 10,
-            "latitude: {position:?} -> {restored:?}"
-        );
-        assert!(
-            position.1.abs_diff(restored.1) <= 10,
-            "longitude: {position:?} -> {restored:?}"
-        );
+        assert!(position.0.abs_diff(restored.0) <= 10, "latitude: {position:?} -> {restored:?}");
+        assert!(position.1.abs_diff(restored.1) <= 10, "longitude: {position:?} -> {restored:?}");
     }
 }

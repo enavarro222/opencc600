@@ -13,10 +13,7 @@ fn pressure(alt_dm: f64) -> u32 {
 fn totals(profile: &[f64]) -> (u16, u16) {
     let t0 = timestamp(1_792_478_595);
     let mut s = Summary::default();
-    s.event(&fit::Event {
-        timestamp: t0,
-        kind: fit::EventType::Start,
-    });
+    s.event(&fit::Event { timestamp: t0, kind: fit::EventType::Start });
     let mut x = 7u32;
     for (i, &alt) in profile.iter().enumerate() {
         x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);

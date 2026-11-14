@@ -20,20 +20,8 @@ fn ride() -> Vec<u8> {
     let mut buf = [0u8; 512];
     let n = encode_definitions(&mut buf).unwrap();
     file.extend_from_slice(&buf[..n]);
-    put(
-        &mut file,
-        &FileId {
-            serial_number: 1234,
-            time_created: t0,
-        },
-    );
-    put(
-        &mut file,
-        &Event {
-            timestamp: t0,
-            kind: EventType::Start,
-        },
-    );
+    put(&mut file, &FileId { serial_number: 1234, time_created: t0 });
+    put(&mut file, &Event { timestamp: t0, kind: EventType::Start });
     for i in 0..60 {
         put(
             &mut file,
@@ -61,29 +49,10 @@ fn ride() -> Vec<u8> {
         descent_m: 3,
         max_speed_mm_s: 8_333,
     };
-    put(
-        &mut file,
-        &Event {
-            timestamp: t0 + 59,
-            kind: EventType::StopAll,
-        },
-    );
+    put(&mut file, &Event { timestamp: t0 + 59, kind: EventType::StopAll });
     put(&mut file, &Lap(totals));
-    put(
-        &mut file,
-        &Session {
-            totals,
-            num_laps: 1,
-        },
-    );
-    put(
-        &mut file,
-        &Activity {
-            timestamp: t0 + 59,
-            local_timestamp: t0 + 59 + 7200,
-            timer_ms: 59_000,
-        },
-    );
+    put(&mut file, &Session { totals, num_laps: 1 });
+    put(&mut file, &Activity { timestamp: t0 + 59, local_timestamp: t0 + 59 + 7200, timer_ms: 59_000 });
     let data = (file.len() - HEADER_LEN) as u32;
     file[..HEADER_LEN].copy_from_slice(&header(data));
     let crc = Crc::new().update(&file).value();
@@ -93,8 +62,7 @@ fn ride() -> Vec<u8> {
 
 fn field<'a>(r: &'a FitDataRecord, name: &str) -> &'a Value {
     let f = r.fields().iter().find(|f| f.name() == name);
-    f.unwrap_or_else(|| panic!("{:?}: no {name} in {:?}", r.kind(), r.fields()))
-        .value()
+    f.unwrap_or_else(|| panic!("{:?}: no {name} in {:?}", r.kind(), r.fields())).value()
 }
 
 fn f64_of(v: &Value) -> f64 {
@@ -127,28 +95,14 @@ fn whole_ride_decodes() {
     let kinds: Vec<MesgNum> = records.iter().map(|r| r.kind()).collect();
     assert_eq!(kinds[0], MesgNum::FileId);
     assert_eq!(kinds.iter().filter(|k| **k == MesgNum::Record).count(), 60);
-    assert_eq!(
-        &kinds[kinds.len() - 4..],
-        &[
-            MesgNum::Event,
-            MesgNum::Lap,
-            MesgNum::Session,
-            MesgNum::Activity
-        ]
-    );
+    assert_eq!(&kinds[kinds.len() - 4..], &[MesgNum::Event, MesgNum::Lap, MesgNum::Session, MesgNum::Activity]);
 
     let id = &records[0];
     assert_eq!(field(id, "type"), &Value::String("activity".into()));
-    assert_eq!(
-        field(id, "manufacturer"),
-        &Value::String("development".into())
-    );
+    assert_eq!(field(id, "manufacturer"), &Value::String("development".into()));
     assert_eq!(field(id, "serial_number"), &Value::UInt32z(1234));
 
-    let rec: Vec<_> = records
-        .iter()
-        .filter(|r| r.kind() == MesgNum::Record)
-        .collect();
+    let rec: Vec<_> = records.iter().filter(|r| r.kind() == MesgNum::Record).collect();
     let r = rec[0];
     match field(r, "timestamp") {
         Value::Timestamp(t) => assert_eq!(t.timestamp(), START_UNIX as i64),
@@ -157,27 +111,16 @@ fn whole_ride_decodes() {
     // semicircles, degrees × 2³¹ / 180
     assert_eq!(field(r, "position_lat"), &Value::SInt32(536_870_912));
     assert!((f64_of(field(r, "position_long")) - (-6.0 * 2f64.powi(31) / 180.0)).abs() <= 1.0);
-    assert!(
-        (f64_of(field(r, "enhanced_altitude")) - 234.5).abs() < 0.2,
-        "{:?}",
-        field(r, "enhanced_altitude")
-    );
+    assert!((f64_of(field(r, "enhanced_altitude")) - 234.5).abs() < 0.2, "{:?}", field(r, "enhanced_altitude"));
     assert!((f64_of(field(r, "enhanced_speed")) - 8.333).abs() < 1e-6);
     assert_eq!(f64_of(field(r, "temperature")), -3.0);
     assert_eq!(f64_of(field(r, "absolute_pressure")), 98_765.0);
     // invalid values are dropped by the decoder: no heart rate before 10 s, no power at all
-    assert!(
-        r.fields()
-            .iter()
-            .all(|f| f.name() != "heart_rate" && f.name() != "power")
-    );
+    assert!(r.fields().iter().all(|f| f.name() != "heart_rate" && f.name() != "power"));
     assert_eq!(f64_of(field(rec[30], "heart_rate")), 120.0);
     assert!((f64_of(field(rec[59], "distance")) - 491.47).abs() < 1e-6);
 
-    let session = records
-        .iter()
-        .find(|r| r.kind() == MesgNum::Session)
-        .unwrap();
+    let session = records.iter().find(|r| r.kind() == MesgNum::Session).unwrap();
     assert_eq!(field(session, "sport"), &Value::String("cycling".into()));
     assert!((f64_of(field(session, "total_timer_time")) - 59.0).abs() < 1e-6);
     assert!((f64_of(field(session, "total_distance")) - 491.47).abs() < 1e-6);
@@ -238,21 +181,10 @@ fn messages_read_back() {
     assert_eq!(back.altitude_dm, Some(-124));
     assert!((back.lat_e7.unwrap() - r.lat_e7.unwrap()).abs() <= 1);
     assert!((back.lon_e7.unwrap() - r.lon_e7.unwrap()).abs() <= 1);
-    assert_eq!(
-        Record {
-            lat_e7: r.lat_e7,
-            lon_e7: r.lon_e7,
-            altitude_dm: r.altitude_dm,
-            ..back
-        },
-        r
-    );
+    assert_eq!(Record { lat_e7: r.lat_e7, lon_e7: r.lon_e7, altitude_dm: r.altitude_dm, ..back }, r);
     assert_eq!(Event::decode(&buf[..n]), None);
 
-    let e = Event {
-        timestamp: 9,
-        kind: EventType::Stop,
-    };
+    let e = Event { timestamp: 9, kind: EventType::Stop };
     let n = e.encode(&mut buf).unwrap();
     assert_eq!(Event::decode(&buf[..n]), Some(e));
     assert!(!Activity::is(&buf[..n]));

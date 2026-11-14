@@ -131,14 +131,7 @@ impl Default for Altimeter {
 
 impl Altimeter {
     pub const fn new(tuning: Tuning) -> Self {
-        Self {
-            tuning,
-            x: [0.0; 3],
-            p: [[0.0; 3]; 3],
-            started: false,
-            referenced: false,
-            rejected: 0,
-        }
+        Self { tuning, x: [0.0; 3], p: [[0.0; 3]; 3], started: false, referenced: false, rejected: 0 }
     }
 
     /// A barometer sample, `dt_s` after the previous one.
@@ -151,11 +144,7 @@ impl Altimeter {
             self.p = [
                 [s2, 0.0, -s2],
                 [0.0, INIT_VZ_SIGMA * INIT_VZ_SIGMA, 0.0],
-                [
-                    -s2,
-                    0.0,
-                    s2 + self.tuning.baro_sigma_m * self.tuning.baro_sigma_m,
-                ],
+                [-s2, 0.0, s2 + self.tuning.baro_sigma_m * self.tuning.baro_sigma_m],
             ];
             self.started = true;
             return;
@@ -201,11 +190,7 @@ impl Altimeter {
         self.x[H] = altitude_m;
         self.x[B] = baro - altitude_m;
         let vz = p[VZ][VZ];
-        self.p = [
-            [s2, 0.0, -s2],
-            [0.0, vz, baro_vz],
-            [-s2, baro_vz, s2 + baro_var],
-        ];
+        self.p = [[s2, 0.0, -s2], [0.0, vz, baro_vz], [-s2, baro_vz, s2 + baro_var]];
         self.rejected = 0;
         self.referenced = true;
     }

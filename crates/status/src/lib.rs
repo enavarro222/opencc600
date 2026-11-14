@@ -28,14 +28,7 @@ pub struct GnssLink {
 
 impl GnssLink {
     pub const fn new() -> Self {
-        Self {
-            silences: 0,
-            setups: 0,
-            restarts: 0,
-            aiding_requests: 0,
-            time_aids: 0,
-            ttff_ms: None,
-        }
+        Self { silences: 0, setups: 0, restarts: 0, aiding_requests: 0, time_aids: 0, ttff_ms: None }
     }
 }
 

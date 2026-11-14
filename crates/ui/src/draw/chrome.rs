@@ -1,13 +1,9 @@
-use super::*;
 use super::primitives::{disc, fill, hline, rounded};
+use super::*;
 
 // --- banner ------------------------------------------------------------------------------------------------------
 
-pub(super) fn banner<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    b: &crate::Banner,
-    t: &Theme,
-) -> Result<(), D::Error> {
+pub(super) fn banner<D: DrawTarget<Color = Rgb565>>(d: &mut D, b: &crate::Banner, t: &Theme) -> Result<(), D::Error> {
     let area = rect(6, 221, 233, 272);
     rounded(d, area, 6, t.banner_bg, t.bg)?;
     let mut arrow = [0; 4];
@@ -18,14 +14,7 @@ pub(super) fn banner<D: DrawTarget<Color = Rgb565>>(
         BannerKind::Attention => (t.attention, "!", rgb(0x111111)),
     };
     disc(d, 29.5, 246.5, 14.0, circle, t.banner_bg)?;
-    fonts::text(
-        d,
-        &Style::new(&fonts::BANNER, mark_fg, circle),
-        mark,
-        30,
-        247,
-        Align::Center,
-    )?;
+    fonts::text(d, &Style::new(&fonts::BANNER, mark_fg, circle), mark, 30, 247, Align::Center)?;
     let s = Style::new(&fonts::BANNER, t.banner_fg, t.banner_bg);
     fonts::text(d, &s, b.title, 54, 235, Align::Left)?;
     let s = Style::new(&fonts::SUB, t.banner_fg, t.banner_bg);
@@ -54,15 +43,7 @@ pub(super) fn top_bar<D: DrawTarget<Color = Rgb565>>(
     let (bg, fg) = t.kind(hint.kind);
     fill(d, rect(0, 0, TOP_KEY - 1, TOP - 1), bg)?;
     fill(d, rect(0, 0, TOP_KEY - 1, KEY_MARK - 1), t.key_mark)?;
-    key_label(
-        d,
-        hint.text,
-        Style::new(&fonts::KEY, fg, bg),
-        KEY_PAD,
-        (KEY_MARK + TOP) / 2,
-        Align::Left,
-        TOP_KEY,
-    )?;
+    key_label(d, hint.text, Style::new(&fonts::KEY, fg, bg), KEY_PAD, (KEY_MARK + TOP) / 2, Align::Left, TOP_KEY)?;
     // on the map, the scale bar after its length: |____|
     if let Some(px) = ui.map_scale(v) {
         debug_assert!(fonts::KEY.width(hint.text, 0) + 4 + px + 2 * KEY_PAD <= TOP_KEY, "scale too wide");
@@ -105,14 +86,7 @@ pub(super) fn top_bar<D: DrawTarget<Color = Rgb565>>(
     let mut taken = TOP_KEY;
     if ui.gps_warning() {
         let gps = Fmt::new(format_args!("GPS {}", icon::CROSS));
-        fonts::text(
-            d,
-            &bar.colored(t.warn),
-            gps.as_str(),
-            mid,
-            cy,
-            Align::Center,
-        )?;
+        fonts::text(d, &bar.colored(t.warn), gps.as_str(), mid, cy, Align::Center)?;
     } else if let Some(dm) = ui.off_route_dm() {
         // after the key (wider than the clock), two figures and the unit against them: room for the rune
         let off = match dm {
@@ -120,25 +94,10 @@ pub(super) fn top_bar<D: DrawTarget<Color = Rgb565>>(
             1_000..100_000 => Fmt::new(format_args!("{} {},{}km", icon::OFF_ROUTE, dm / 10_000, dm / 1_000 % 10)),
             _ => Fmt::new(format_args!("{} {}km", icon::OFF_ROUTE, dm / 10_000)),
         };
-        let ink = fonts::text(
-            d,
-            &bar.colored(t.warn),
-            off.as_str(),
-            TOP_KEY + 3,
-            cy,
-            Align::Left,
-        )?;
+        let ink = fonts::text(d, &bar.colored(t.warn), off.as_str(), TOP_KEY + 3, cy, Align::Left)?;
         taken = ink.top_left.x + ink.size.width as i32;
     } else {
-        fonts::value(
-            d,
-            &bar,
-            clock(v.clock).as_str(),
-            "00:00",
-            mid,
-            cy,
-            Align::Center,
-        )?;
+        fonts::value(d, &bar, clock(v.clock).as_str(), "00:00", mid, cy, Align::Center)?;
     }
     // the phone's app is connected: the Bluetooth rune before the floppy disk, or in its place; not over a long
     // distance off the route
@@ -212,11 +171,7 @@ pub(super) fn battery<D: DrawTarget<Color = Rgb565>>(
     Rectangle::new(Point::new(left, top), Size::new(w as u32, h as u32))
         .into_styled(PrimitiveStyle::with_stroke(outline, 1))
         .draw(d)?;
-    fill(
-        d,
-        Rectangle::new(Point::new(left + w + 1, top + 3), Size::new(2, 4)),
-        outline,
-    )?;
+    fill(d, Rectangle::new(Point::new(left + w + 1, top + 3), Size::new(2, 4)), outline)?;
     // at least a pixel while there is charge left
     let level = ((w - 4) * pct.min(100) as i32 / 100).max((pct > 0) as i32);
     let c = match (pct, plugged) {
@@ -226,28 +181,19 @@ pub(super) fn battery<D: DrawTarget<Color = Rgb565>>(
         _ => t.mute,
     };
     if level > 0 {
-        fill(
-            d,
-            Rectangle::new(
-                Point::new(left + 2, top + 2),
-                Size::new(level as u32, (h - 4) as u32),
-            ),
-            c,
-        )?;
+        fill(d, Rectangle::new(Point::new(left + 2, top + 2), Size::new(level as u32, (h - 4) as u32)), c)?;
     }
     Ok(())
 }
 
 /// The bolt over the top bar's battery, a row a byte (bit 5: the left column).
-const SMALL_BOLT: [u8; 11] = [
-    0b000001, 0b000011, 0b000110, 0b001110, 0b011100, 0b111111, 0b001110, 0b011100, 0b011000, 0b110000, 0b100000,
-];
+const SMALL_BOLT: [u8; 11] =
+    [0b000001, 0b000011, 0b000110, 0b001110, 0b011100, 0b111111, 0b001110, 0b011100, 0b011000, 0b110000, 0b100000];
 
 /// The bolt over the top bar's battery, 6 × 11 px centred on (`cx`, `cy`): black outlined in white, day or night.
 fn small_bolt<D: DrawTarget<Color = Rgb565>>(d: &mut D, cx: i32, cy: i32) -> Result<(), D::Error> {
-    let on = |x: i32, y: i32| {
-        (0..6).contains(&x) && (0..11).contains(&y) && SMALL_BOLT[y as usize] & (0b100000 >> x) != 0
-    };
+    let on =
+        |x: i32, y: i32| (0..6).contains(&x) && (0..11).contains(&y) && SMALL_BOLT[y as usize] & (0b100000 >> x) != 0;
     let (x0, y0) = (cx - 3, cy - 5);
     for y in -1..12 {
         for x in -1..7 {
@@ -274,10 +220,7 @@ fn key_label<D: DrawTarget<Color = Rgb565>>(
     align: Align,
     width: i32,
 ) -> Result<(), D::Error> {
-    debug_assert!(
-        fonts::KEY.width(text, 0) + 2 * KEY_PAD <= width,
-        "key label {text:?} too wide"
-    );
+    debug_assert!(fonts::KEY.width(text, 0) + 2 * KEY_PAD <= width, "key label {text:?} too wide");
     fonts::text(d, &s, text, x, cy, align)?;
     Ok(())
 }
@@ -291,56 +234,28 @@ pub(super) fn bottom_bar<D: DrawTarget<Color = Rgb565>>(
 ) -> Result<(), D::Error> {
     // the labels sit in the middle of the box above the mark
     let cy = (BOTTOM + 1 + H - KEY_MARK) / 2;
-    for (hint, x0, x1, x, align) in [
-        (left, 0, BAR_LEFT - 1, KEY_PAD, Align::Left),
-        (right, BAR_RIGHT, W - 1, W - KEY_PAD, Align::Right),
-    ] {
+    for (hint, x0, x1, x, align) in
+        [(left, 0, BAR_LEFT - 1, KEY_PAD, Align::Left), (right, BAR_RIGHT, W - 1, W - KEY_PAD, Align::Right)]
+    {
         let (bg, fg) = t.kind(hint.kind);
         fill(d, rect(x0, BOTTOM + 1, x1, H - 1), bg)?;
         fill(d, rect(x0, H - KEY_MARK, x1, H - 1), t.key_mark)?;
-        key_label(
-            d,
-            hint.text,
-            Style::new(&fonts::KEY, fg, bg),
-            x,
-            cy,
-            align,
-            x1 - x0 + 1,
-        )?;
+        key_label(d, hint.text, Style::new(&fonts::KEY, fg, bg), x, cy, align, x1 - x0 + 1)?;
     }
     let (page, pages) = ui.page_index();
     if ui.screen() == Screen::Ride && pages > 1 {
         let mut buf = [0; 4];
         let mid = (BAR_LEFT + BAR_RIGHT) / 2;
         for i in 0..pages {
-            let (c, dot) = if i == page {
-                (t.fg, icon::DOT)
-            } else {
-                (t.mute, icon::RING)
-            };
+            let (c, dot) = if i == page { (t.fg, icon::DOT) } else { (t.mute, icon::RING) };
             let x = mid + (2 * i as i32 - (pages as i32 - 1)) * 5;
             let dot = char_str(dot, &mut buf);
-            fonts::text(
-                d,
-                &Style::new(&fonts::LABEL_SMALL, c, t.bg),
-                dot,
-                x,
-                cy,
-                Align::Center,
-            )?;
+            fonts::text(d, &Style::new(&fonts::LABEL_SMALL, c, t.bg), dot, x, cy, Align::Center)?;
         }
         if ui.scrolling() {
             let cycle = char_str(icon::CYCLE, &mut buf);
-            fonts::text(
-                d,
-                &t.mute(&fonts::LABEL_SMALL),
-                cycle,
-                mid,
-                cy + 12,
-                Align::Center,
-            )?;
+            fonts::text(d, &t.mute(&fonts::LABEL_SMALL), cycle, mid, cy + 12, Align::Center)?;
         }
     }
     hline(d, BOTTOM, t)
 }
-

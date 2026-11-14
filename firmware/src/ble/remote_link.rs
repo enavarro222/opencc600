@@ -24,7 +24,8 @@ pub static PRESSES: Channel<CriticalSectionRawMutex, Signature, 4> = Channel::ne
 /// A pairing with the remote left a bond: to save (`/remote`), for the next boots.
 pub static BONDED: Signal<CriticalSectionRawMutex, remote::Bond> = Signal::new();
 /// The remote's bond to give the stack when the paired devices change ([`super::PAIRED`]); set before.
-pub static BOND: BlockingMutex<CriticalSectionRawMutex, Cell<Option<remote::Bond>>> = BlockingMutex::new(Cell::new(None));
+pub static BOND: BlockingMutex<CriticalSectionRawMutex, Cell<Option<remote::Bond>>> =
+    BlockingMutex::new(Cell::new(None));
 
 static LINKED: AtomicBool = AtomicBool::new(false);
 
@@ -48,10 +49,7 @@ const REPORTS: usize = 8;
 
 /// [`remote::Bond`] for trouble-host.
 pub(super) fn bond_information(b: &remote::Bond) -> BondInformation {
-    let identity = Identity {
-        addr: address(&b.identity),
-        irk: b.irk.and_then(IdentityResolvingKey::new),
-    };
+    let identity = Identity { addr: address(&b.identity), irk: b.irk.and_then(IdentityResolvingKey::new) };
     let level = match b.level {
         0 => SecurityLevel::NoEncryption,
         1 => SecurityLevel::Encrypted,
@@ -81,10 +79,7 @@ fn bond(b: &BondInformation) -> remote::Bond {
 }
 
 pub(super) fn address(a: &remote::Address) -> Address {
-    Address {
-        kind: if a.random { AddrKind::RANDOM } else { AddrKind::PUBLIC },
-        addr: BdAddr::new(a.addr),
-    }
+    Address { kind: if a.random { AddrKind::RANDOM } else { AddrKind::PUBLIC }, addr: BdAddr::new(a.addr) }
 }
 
 fn remote_address(a: &Address) -> remote::Address {

@@ -60,19 +60,10 @@ mod tests {
 
     #[test]
     fn classifies_contours_by_elevation() {
-        assert_eq!(
-            classify(&json!({"contour": "elevation", "ele": "150"})),
-            Some(class::CONTOUR_MAJOR)
-        );
-        assert_eq!(
-            classify(&json!({"contour": "elevation", "ele": "175"})),
-            Some(class::CONTOUR)
-        );
+        assert_eq!(classify(&json!({"contour": "elevation", "ele": "150"})), Some(class::CONTOUR_MAJOR));
+        assert_eq!(classify(&json!({"contour": "elevation", "ele": "175"})), Some(class::CONTOUR));
         assert_eq!(classify(&json!({"contour": "elevation"})), None);
-        assert_eq!(
-            classify(&json!({"contour": "elevation", "ele": "unknown"})),
-            None
-        );
+        assert_eq!(classify(&json!({"contour": "elevation", "ele": "unknown"})), None);
     }
 
     #[test]
@@ -99,7 +90,9 @@ pub fn run(gpx_path: &str, osm_path: &str, out: &str, corridor_m: f64) {
     let route_file = build(&gpx, 3.0);
     let files: Vec<Value> = osm_path
         .split(',')
-        .map(|p| serde_json::from_slice(&std::fs::read(p).unwrap_or_else(|e| fail(p, e))).unwrap_or_else(|e| fail(p, e)))
+        .map(|p| {
+            serde_json::from_slice(&std::fs::read(p).unwrap_or_else(|e| fail(p, e))).unwrap_or_else(|e| fail(p, e))
+        })
         .collect();
     let e7 = |v: &Value| v.as_f64().map(|d| (d * 1e7).round() as i32);
     let mut features = Vec::new();
@@ -131,8 +124,18 @@ pub fn run(gpx_path: &str, osm_path: &str, out: &str, corridor_m: f64) {
     let (file, stats) = build_map(&route_file, &features, corridor_m);
     std::fs::write(out, &file).unwrap_or_else(|e| fail(out, e));
     const NAMES: [&str; class::COUNT] = [
-        "forest", "water", "residential", "contour", "contour50", "stream", "river", "path", "track", "service",
-        "minor", "major",
+        "forest",
+        "water",
+        "residential",
+        "contour",
+        "contour50",
+        "stream",
+        "river",
+        "path",
+        "track",
+        "service",
+        "minor",
+        "major",
     ];
     println!("{} features -> {out}, {} bytes", features.len(), file.len());
     for (level, name) in ["detail", "overview"].iter().enumerate() {

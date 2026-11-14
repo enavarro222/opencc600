@@ -10,9 +10,7 @@
 
 #![no_std]
 
-use fit::{
-    Activity, Crc, DeviceInfo, Event, EventType, FileId, HEADER_LEN, Lap, Message, Record, Session, Totals,
-};
+use fit::{Activity, Crc, DeviceInfo, Event, EventType, FileId, HEADER_LEN, Lap, Message, Record, Session, Totals};
 use ride_store::littlefs2::driver::Storage;
 use ride_store::littlefs2::fs::Filesystem;
 use ride_store::littlefs2::io::{Error, Result, SeekFrom};
@@ -167,9 +165,7 @@ impl Summary {
     pub fn totals_at(&self, timestamp: u32) -> Totals {
         let last_time = timestamp.max(self.last_time);
         let start = self.start_time.unwrap_or(0);
-        let running = self
-            .running_since
-            .map_or(0, |since| last_time.saturating_sub(since));
+        let running = self.running_since.map_or(0, |since| last_time.saturating_sub(since));
         Totals {
             start_time: start,
             end_time: last_time,
@@ -198,10 +194,7 @@ pub struct Odometer {
 impl Odometer {
     /// Goes on from `distance_cm` (a resumed ride).
     pub fn starting_at(distance_cm: u32) -> Self {
-        Self {
-            last: None,
-            distance_mm: distance_cm as u64 * 10,
-        }
+        Self { last: None, distance_mm: distance_cm as u64 * 10 }
     }
 
     /// Adds the speed at FIT timestamp `timestamp`; returns the distance since the start, centimetres. Paused
@@ -256,10 +249,8 @@ impl EpochClock {
     /// fix; `rtc`: the FIT timestamp from the nRF RTC. Returns the record timestamp, None to drop the epoch (no
     /// time at all, or it would not be after the previous record).
     pub fn next(&mut self, epoch_s: u32, gnss: Option<u32>, rtc: Option<u32>) -> Option<u32> {
-        let step = self
-            .last_epoch
-            .map(|last| (epoch_s + 86_400 - last) % 86_400)
-            .filter(|&step| step > 0 && step <= 60);
+        let step =
+            self.last_epoch.map(|last| (epoch_s + 86_400 - last) % 86_400).filter(|&step| step > 0 && step <= 60);
         self.last_epoch = Some(epoch_s);
         let stepped = self.last.zip(step).map(|(last, step)| last + step);
         let t = gnss.or_else(|| match (stepped, rtc) {
@@ -293,12 +284,7 @@ pub struct Recorder {
 impl Recorder {
     /// Starts ride `id` (Unix start time, also the file name) at FIT timestamp `timestamp`. The file exists with
     /// its first messages when this returns `Ok`.
-    pub fn start<S: Storage>(
-        fs: &Filesystem<'_, S>,
-        id: u32,
-        timestamp: u32,
-        serial_number: u32,
-    ) -> Result<Self> {
+    pub fn start<S: Storage>(fs: &Filesystem<'_, S>, id: u32, timestamp: u32, serial_number: u32) -> Result<Self> {
         ride_store::start(fs, id)?;
         let mut r = Self {
             id,
@@ -314,10 +300,7 @@ impl Recorder {
         r.put_raw(&fit::header(0))?;
         let n = fit::encode_definitions(&mut r.buf[r.len..]).map_err(|_| Error::NO_SPACE)?;
         r.len += n;
-        r.put(&FileId {
-            serial_number,
-            time_created: timestamp,
-        })?;
+        r.put(&FileId { serial_number, time_created: timestamp })?;
         r.event(timestamp, EventType::Start)?;
         r.flush(fs)?;
         Ok(r)
@@ -405,11 +388,7 @@ impl Recorder {
         if paused == self.auto_paused {
             return Ok(());
         }
-        let result = if paused {
-            self.pause(fs, timestamp)
-        } else {
-            self.resume(fs, timestamp)
-        };
+        let result = if paused { self.pause(fs, timestamp) } else { self.resume(fs, timestamp) };
         // pause/resume updates the summary before flushing; preserve its state even if the flush failed.
         self.auto_paused = !self.summary.running();
         result
@@ -439,8 +418,7 @@ impl Recorder {
     /// Adds a sample (only while the timer runs: paused samples are not recorded, and one every
     /// [`Recorder::set_interval`] seconds); appends to the file every [`FLUSH_EVERY_S`] seconds.
     pub fn record<S: Storage>(&mut self, fs: &Filesystem<'_, S>, r: &Record) -> Result<()> {
-        if !self.summary.running()
-            || self.last_record.is_some_and(|t| r.timestamp < t.saturating_add(self.interval_s))
+        if !self.summary.running() || self.last_record.is_some_and(|t| r.timestamp < t.saturating_add(self.interval_s))
         {
             return Ok(());
         }
@@ -485,12 +463,7 @@ impl Recorder {
     }
 
     /// Ends the ride: closing messages, then [`seal`]. `utc_offset_s` gives the activity's local time.
-    pub fn stop<S: Storage>(
-        mut self,
-        fs: &Filesystem<'_, S>,
-        timestamp: u32,
-        utc_offset_s: i32,
-    ) -> Result<Totals> {
+    pub fn stop<S: Storage>(mut self, fs: &Filesystem<'_, S>, timestamp: u32, utc_offset_s: i32) -> Result<Totals> {
         self.flush(fs)?;
         let end = timestamp.max(self.summary.last_time);
         let totals = close(fs, self.id, &mut self.summary, end, utc_offset_s)?;
@@ -513,9 +486,7 @@ impl Recorder {
 
     /// Encodes `m` into the buffer and feeds it to the summary, as read back from its encoding.
     fn put<M: Message>(&mut self, m: &M) -> Result<()> {
-        let n = m
-            .encode(&mut self.buf[self.len..])
-            .map_err(|_| Error::NO_SPACE)?;
+        let n = m.encode(&mut self.buf[self.len..]).map_err(|_| Error::NO_SPACE)?;
         feed(&mut self.summary, &self.buf[self.len..self.len + n]);
         self.len += n;
         Ok(())
@@ -523,10 +494,7 @@ impl Recorder {
 
     fn put_raw(&mut self, data: &[u8]) -> Result<()> {
         let end = self.len + data.len();
-        self.buf
-            .get_mut(self.len..end)
-            .ok_or(Error::NO_SPACE)?
-            .copy_from_slice(data);
+        self.buf.get_mut(self.len..end).ok_or(Error::NO_SPACE)?.copy_from_slice(data);
         self.len = end;
         Ok(())
     }
@@ -548,29 +516,17 @@ fn close<S: Storage>(
     end: u32,
     utc_offset_s: i32,
 ) -> Result<Totals> {
-    summary.event(&Event {
-        timestamp: end,
-        kind: EventType::StopAll,
-    });
+    summary.event(&Event { timestamp: end, kind: EventType::StopAll });
     let totals = summary.totals();
     let mut buf = [0u8; 160];
     let mut n = 0;
-    let event = Event {
-        timestamp: end,
-        kind: EventType::StopAll,
-    };
+    let event = Event { timestamp: end, kind: EventType::StopAll };
     push(&mut buf, &mut n, &event)?;
     push(&mut buf, &mut n, &Lap(totals))?;
-    let session = Session {
-        totals,
-        num_laps: 1,
-    };
+    let session = Session { totals, num_laps: 1 };
     push(&mut buf, &mut n, &session)?;
-    let activity = Activity {
-        timestamp: end,
-        local_timestamp: end.wrapping_add_signed(utc_offset_s),
-        timer_ms: totals.timer_ms,
-    };
+    let activity =
+        Activity { timestamp: end, local_timestamp: end.wrapping_add_signed(utc_offset_s), timer_ms: totals.timer_ms };
     push(&mut buf, &mut n, &activity)?;
     ride_store::append(fs, id, &buf[..n])?;
     Ok(totals)
@@ -616,10 +572,7 @@ pub fn seal<S: Storage>(fs: &Filesystem<'_, S>, id: u32) -> Result<()> {
     ride_store::finish(fs, id)
 }
 
-fn write_all<S: Storage>(
-    file: &ride_store::littlefs2::fs::File<'_, '_, S>,
-    data: &[u8],
-) -> Result<()> {
+fn write_all<S: Storage>(file: &ride_store::littlefs2::fs::File<'_, '_, S>, data: &[u8]) -> Result<()> {
     let mut rest = data;
     while !rest.is_empty() {
         let n = file.write(rest)?;
@@ -679,10 +632,7 @@ pub fn recover<S: Storage>(
             f(Recovered::Renamed { id });
             continue;
         }
-        let Scan {
-            mut summary,
-            closing_at,
-        } = scan(fs, id)?;
+        let Scan { mut summary, closing_at } = scan(fs, id)?;
         let closed = closing_at.is_some();
         if summary.records == 0 {
             ride_store::remove_unfinished(fs, id)?;
@@ -715,11 +665,7 @@ fn scan<S: Storage>(fs: &Filesystem<'_, S>, id: u32) -> Result<Scan> {
     let mut closing_at = None;
     let mut head = [0u8; HEADER_LEN];
     let n = ride_store::read(fs, id, false, &mut head)?;
-    let data_size = if n == HEADER_LEN {
-        u32::from_le_bytes([head[4], head[5], head[6], head[7]])
-    } else {
-        0
-    };
+    let data_size = if n == HEADER_LEN { u32::from_le_bytes([head[4], head[5], head[6], head[7]]) } else { 0 };
     let end = (data_size > 0).then(|| HEADER_LEN + data_size as usize);
     let mut buf = [0u8; 256];
     let mut offset = HEADER_LEN;
@@ -736,29 +682,19 @@ fn scan<S: Storage>(fs: &Filesystem<'_, S>, id: u32) -> Result<Scan> {
             if definition && avail < 6 {
                 break;
             }
-            let len = fit::record_len(buf[pos], definition.then(|| buf[pos + 5]))
-                .ok_or(Error::CORRUPTION)?;
+            let len = fit::record_len(buf[pos], definition.then(|| buf[pos + 5])).ok_or(Error::CORRUPTION)?;
             if len > avail {
                 break;
             }
             let msg = &buf[pos..pos + len];
-            if closing_at.is_none()
-                && Event::decode(msg).is_some_and(|e| e.kind == EventType::StopAll)
-            {
+            if closing_at.is_none() && Event::decode(msg).is_some_and(|e| e.kind == EventType::StopAll) {
                 closing_at = Some(offset + pos);
             }
             feed(&mut summary, msg);
             pos += len;
         }
         if !more {
-            return if pos == n {
-                Ok(Scan {
-                    summary,
-                    closing_at,
-                })
-            } else {
-                Err(Error::CORRUPTION)
-            };
+            return if pos == n { Ok(Scan { summary, closing_at }) } else { Err(Error::CORRUPTION) };
         }
         offset += pos;
     }

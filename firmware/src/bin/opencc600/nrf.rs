@@ -64,16 +64,12 @@ pub(crate) fn log_key(key: u8, action: KeyAction, usb: bool) {
     });
 }
 
-pub(crate) static NRF_COMMANDS: Channel<CriticalSectionRawMutex, [u8; command::CTRL_FRAME], 4> =
-    Channel::new();
+pub(crate) static NRF_COMMANDS: Channel<CriticalSectionRawMutex, [u8; command::CTRL_FRAME], 4> = Channel::new();
 
 /// UART2, TX GPIO42 / RX GPIO41, 115200 8N1. Built here: the async UART halves are not `Send`, so they cannot be
 /// handed over from the thread-mode executor.
 #[embassy_executor::task]
-#[allow(
-    clippy::large_stack_frames,
-    reason = "task future: decoder + buffers, statically allocated by embassy"
-)]
+#[allow(clippy::large_stack_frames, reason = "task future: decoder + buffers, statically allocated by embassy")]
 pub(crate) async fn nrf_link(uart: UART2<'static>, tx_pin: GPIO42<'static>, rx_pin: GPIO41<'static>) {
     let uart = Uart::new(uart, uart::Config::default().with_baudrate(115_200))
         .unwrap()

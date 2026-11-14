@@ -49,20 +49,12 @@ impl Device for FakeDevice {
             .collect())
     }
     async fn read_ride(&mut self, id: u32, offset: u32, max: u16) -> Result<Vec<u8>, ErrorCode> {
-        let (_, file, _) = self
-            .rides
-            .iter()
-            .find(|r| r.0 == id)
-            .ok_or(ErrorCode::BadRequest)?;
+        let (_, file, _) = self.rides.iter().find(|r| r.0 == id).ok_or(ErrorCode::BadRequest)?;
         let start = (offset as usize).min(file.len());
         Ok(file[start..(start + max as usize).min(file.len())].to_vec())
     }
     async fn ride_sent(&mut self, id: u32) -> Result<(), ErrorCode> {
-        let r = self
-            .rides
-            .iter_mut()
-            .find(|r| r.0 == id)
-            .ok_or(ErrorCode::BadRequest)?;
+        let r = self.rides.iter_mut().find(|r| r.0 == id).ok_or(ErrorCode::BadRequest)?;
         r.2 = true;
         Ok(())
     }
@@ -98,19 +90,10 @@ fn answers(out: &[u8]) -> Vec<(Op, u8, Vec<u8>)> {
 
 /// Writes `bytes` 20 at a time (the smallest BLE write), as Web Bluetooth does.
 fn write(s: &mut Session, d: &mut FakeDevice, bytes: &[u8]) -> Vec<Event> {
-    bytes
-        .chunks(20)
-        .flat_map(|c| block_on(s.on_write(c, d)))
-        .collect()
+    bytes.chunks(20).flat_map(|c| block_on(s.on_write(c, d))).collect()
 }
 
-fn request(
-    s: &mut Session,
-    d: &mut FakeDevice,
-    op: Op,
-    seq: u8,
-    payload: &[u8],
-) -> Vec<(Op, u8, Vec<u8>)> {
+fn request(s: &mut Session, d: &mut FakeDevice, op: Op, seq: u8, payload: &[u8]) -> Vec<(Op, u8, Vec<u8>)> {
     write(s, d, &frame(op, seq, payload));
     answers(&s.take_output())
 }
@@ -120,10 +103,7 @@ fn route_file() -> Vec<u8> {
     // a zigzag: every point kept by the simplification
     for i in 0..1000 {
         let (lat, lon) = (45.0 + i as f64 * 0.0001, 3.0 + (i % 2) as f64 * 0.0003);
-        gpx += &format!(
-            "<trkpt lat=\"{lat}\" lon=\"{lon}\"><ele>{}</ele></trkpt>",
-            200 + i / 4
-        );
+        gpx += &format!("<trkpt lat=\"{lat}\" lon=\"{lon}\"><ele>{}</ele></trkpt>", 200 + i / 4);
     }
     gpx += "</trkseg></trk></gpx>";
     route::build(&route::parse_gpx(&gpx).unwrap(), 1.0)
@@ -131,18 +111,8 @@ fn route_file() -> Vec<u8> {
 
 /// Sends `data` like the app: chunks of 240 bytes in the window, `cut` after that many chunks (the link drops).
 /// Returns the file bytes sent.
-fn send(
-    s: &mut Session,
-    d: &mut FakeDevice,
-    kind: Kind,
-    data: &[u8],
-    cut: Option<usize>,
-) -> Result<usize, ErrorCode> {
-    let begin = Begin {
-        kind,
-        size: data.len() as u32,
-        crc: crc16_ccitt(data),
-    };
+fn send(s: &mut Session, d: &mut FakeDevice, kind: Kind, data: &[u8], cut: Option<usize>) -> Result<usize, ErrorCode> {
+    let begin = Begin { kind, size: data.len() as u32, crc: crc16_ccitt(data) };
     let a = request(s, d, Op::TransferBegin, 1, &begin.to_bytes());
     let (op, _, p) = &a[0];
     if *op == Op::Error {
@@ -182,9 +152,16 @@ fn send(
 
 /// `DeviceInfo` of a device that takes routes of 64 KB and maps of `map_max`.
 fn info(map_max: u32) -> Vec<u8> {
-    DeviceInfo { route_max: 64 * 1024, map_max, free: 5_000_000, atlas_max: 512 * 1024, atlas_bytes: 0, atlas_version: 2 }
-        .to_bytes()
-        .to_vec()
+    DeviceInfo {
+        route_max: 64 * 1024,
+        map_max,
+        free: 5_000_000,
+        atlas_max: 512 * 1024,
+        atlas_bytes: 0,
+        atlas_version: 2,
+    }
+    .to_bytes()
+    .to_vec()
 }
 
 #[test]
@@ -228,15 +205,9 @@ fn with_rides() -> FakeDevice {
 fn download(s: &mut Session, d: &mut FakeDevice, id: u32, max: u16) -> Vec<u8> {
     let mut file = Vec::new();
     loop {
-        let r = ReadActivity {
-            id,
-            offset: file.len() as u32,
-            max,
-        };
+        let r = ReadActivity { id, offset: file.len() as u32, max };
         let a = request(s, d, Op::ReadActivity, 5, &r.to_bytes());
-        let [(Op::ActivityChunk, 5, data)] = &a[..] else {
-            panic!("{a:?}")
-        };
+        let [(Op::ActivityChunk, 5, data)] = &a[..] else { panic!("{a:?}") };
         if data.is_empty() {
             return file;
         }
@@ -254,10 +225,7 @@ fn ack(s: &mut Session, d: &mut FakeDevice, id: u32, crc: u16) -> Vec<(Op, u8, V
 fn lists_the_rides() {
     let (mut s, mut d) = (Session::new(), with_rides());
     let a = request(&mut s, &mut d, Op::ListActivities, 4, &[]);
-    let entries: Vec<_> = a[..2]
-        .iter()
-        .map(|(_, _, p)| ActivityEntry::from_bytes(p).unwrap())
-        .collect();
+    let entries: Vec<_> = a[..2].iter().map(|(_, _, p)| ActivityEntry::from_bytes(p).unwrap()).collect();
     assert_eq!(entries[0].id, 1_760_000_000);
     assert_eq!(entries[0].size, 5000);
     // 2025-10-09T08:53:20Z
@@ -266,11 +234,7 @@ fn lists_the_rides() {
     assert_eq!(entries[1].size, 0);
     assert_eq!(
         a.iter().map(|x| (x.0, x.1)).collect::<Vec<_>>(),
-        [
-            (Op::ActivityEntry, 4),
-            (Op::ActivityEntry, 4),
-            (Op::EndOfList, 4)
-        ]
+        [(Op::ActivityEntry, 4), (Op::ActivityEntry, 4), (Op::EndOfList, 4)]
     );
 }
 
@@ -279,10 +243,7 @@ fn a_ride_is_read_in_pieces_and_acknowledged() {
     let (mut s, mut d) = (Session::new(), with_rides());
     let file = download(&mut s, &mut d, 1_760_000_000, 512);
     assert_eq!(file, d.rides[0].1);
-    assert_eq!(
-        ack(&mut s, &mut d, 1_760_000_000, crc16_ccitt(&file)),
-        [(Op::Ok, 6, vec![])]
-    );
+    assert_eq!(ack(&mut s, &mut d, 1_760_000_000, crc16_ccitt(&file)), [(Op::Ok, 6, vec![])]);
     assert!(d.rides[0].2);
     let a = request(&mut s, &mut d, Op::ListActivities, 4, &[]);
     assert!(ActivityEntry::from_bytes(&a[0].2).unwrap().synced);
@@ -291,11 +252,7 @@ fn a_ride_is_read_in_pieces_and_acknowledged() {
 #[test]
 fn a_piece_is_at_most_a_frame() {
     let (mut s, mut d) = (Session::new(), with_rides());
-    let r = ReadActivity {
-        id: 1_760_000_000,
-        offset: 0,
-        max: u16::MAX,
-    };
+    let r = ReadActivity { id: 1_760_000_000, offset: 0, max: u16::MAX };
     let a = request(&mut s, &mut d, Op::ReadActivity, 5, &r.to_bytes());
     assert_eq!(a[0].2.len(), protocol_cc600::MAX_PAYLOAD);
 }
@@ -320,17 +277,10 @@ fn an_ack_without_a_crc_is_taken() {
 #[test]
 fn an_unknown_ride_is_an_error() {
     let (mut s, mut d) = (Session::new(), with_rides());
-    let r = ReadActivity {
-        id: 3,
-        offset: 0,
-        max: 512,
-    };
+    let r = ReadActivity { id: 3, offset: 0, max: 512 };
     let a = request(&mut s, &mut d, Op::ReadActivity, 5, &r.to_bytes());
     assert_eq!(a, [(Op::Error, 5, vec![ErrorCode::BadRequest as u8])]);
-    assert_eq!(
-        ack(&mut s, &mut d, 3, 0),
-        [(Op::Error, 6, vec![ErrorCode::BadRequest as u8])]
-    );
+    assert_eq!(ack(&mut s, &mut d, 3, 0), [(Op::Error, 6, vec![ErrorCode::BadRequest as u8])]);
 }
 
 #[test]
@@ -339,16 +289,9 @@ fn reads_and_changes_the_settings() {
     let a = request(&mut s, &mut d, Op::GetSettings, 1, &[]);
     let text = String::from_utf8(a[0].2.clone()).unwrap();
     assert_eq!(a[0].0, Op::Settings);
-    assert!(
-        text.contains("sound=on\n") && text.contains("backlight=50\n"),
-        "{text}"
-    );
+    assert!(text.contains("sound=on\n") && text.contains("backlight=50\n"), "{text}");
 
-    let events = write(
-        &mut s,
-        &mut d,
-        &frame(Op::SetSettings, 2, b"sound=off\nbacklight=80\n"),
-    );
+    let events = write(&mut s, &mut d, &frame(Op::SetSettings, 2, b"sound=off\nbacklight=80\n"));
     assert_eq!(answers(&s.take_output()), [(Op::Ok, 2, vec![])]);
     assert_eq!(events, [Event::SettingsChanged]);
     assert!(!d.settings.sound);
@@ -358,13 +301,7 @@ fn reads_and_changes_the_settings() {
 #[test]
 fn a_refused_setting_names_its_key_and_changes_nothing() {
     let (mut s, mut d) = (Session::new(), FakeDevice::default());
-    let a = request(
-        &mut s,
-        &mut d,
-        Op::SetSettings,
-        3,
-        b"sound=off\nscroll_s=99\n",
-    );
+    let a = request(&mut s, &mut d, Op::SetSettings, 3, b"sound=off\nscroll_s=99\n");
     let mut expected = vec![ErrorCode::BadSetting as u8];
     expected.extend_from_slice(b"scroll_s");
     assert_eq!(a, [(Op::Error, 3, expected)]);
@@ -375,11 +312,7 @@ fn a_refused_setting_names_its_key_and_changes_nothing() {
 fn receives_a_route() {
     let (mut s, mut d) = (Session::new(), FakeDevice::default());
     let file = route_file();
-    assert_eq!(
-        send(&mut s, &mut d, Kind::Route, &file, None),
-        Ok(file.len()),
-        "each byte sent once"
-    );
+    assert_eq!(send(&mut s, &mut d, Kind::Route, &file, None), Ok(file.len()), "each byte sent once");
     assert_eq!(d.files, [(Kind::Route, file)]);
     assert_eq!(s.receiving(), None);
 }
@@ -411,34 +344,16 @@ fn resumes_a_route_after_the_link_dropped() {
 fn reports_the_progress() {
     let (mut s, mut d) = (Session::new(), FakeDevice::default());
     let file = route_file();
-    let begin = Begin {
-        kind: Kind::Route,
-        size: file.len() as u32,
-        crc: crc16_ccitt(&file),
-    };
-    let events = write(
-        &mut s,
-        &mut d,
-        &frame(Op::TransferBegin, 1, &begin.to_bytes()),
-    );
-    assert_eq!(
-        events,
-        [Event::Receiving {
-            kind: Kind::Route,
-            received: 0,
-            size: file.len() as u32
-        }]
-    );
+    let begin = Begin { kind: Kind::Route, size: file.len() as u32, crc: crc16_ccitt(&file) };
+    let events = write(&mut s, &mut d, &frame(Op::TransferBegin, 1, &begin.to_bytes()));
+    assert_eq!(events, [Event::Receiving { kind: Kind::Route, received: 0, size: file.len() as u32 }]);
 }
 
 #[test]
 fn a_file_that_is_not_a_route_is_refused() {
     let (mut s, mut d) = (Session::new(), FakeDevice::default());
     let junk = vec![0x55; 3000];
-    assert_eq!(
-        send(&mut s, &mut d, Kind::Route, &junk, None),
-        Err(ErrorCode::BadRequest)
-    );
+    assert_eq!(send(&mut s, &mut d, Kind::Route, &junk, None), Err(ErrorCode::BadRequest));
     assert!(d.files.is_empty());
 }
 
@@ -446,13 +361,7 @@ fn a_file_that_is_not_a_route_is_refused() {
 fn the_device_decides_what_it_takes() {
     let (mut s, mut d) = (Session::new(), FakeDevice::default());
     let file = route_file();
-    assert_eq!(
-        send(&mut s, &mut d, Kind::Map, &file, None),
-        Err(ErrorCode::BadRequest)
-    );
+    assert_eq!(send(&mut s, &mut d, Kind::Map, &file, None), Err(ErrorCode::BadRequest));
     d.map = Some(Ok(100));
-    assert_eq!(
-        send(&mut s, &mut d, Kind::Map, &file, None),
-        Err(ErrorCode::NoSpace)
-    );
+    assert_eq!(send(&mut s, &mut d, Kind::Map, &file, None), Err(ErrorCode::NoSpace));
 }

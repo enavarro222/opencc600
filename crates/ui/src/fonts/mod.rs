@@ -83,12 +83,7 @@ pub struct Style {
 
 impl Style {
     pub const fn new(font: &'static Font, color: Rgb565, bg: Rgb565) -> Self {
-        Self {
-            font,
-            color,
-            bg,
-            tracking: 0,
-        }
+        Self { font, color, bg, tracking: 0 }
     }
 
     /// Letter spacing in thousandths of the font size (the prototype's labels: 60 = 0.06em).
@@ -110,19 +105,13 @@ impl Style {
 
 impl Font {
     fn glyph(&self, c: char) -> Option<&Glyph> {
-        let g = self
-            .glyphs
-            .binary_search_by_key(&c, |g| g.c)
-            .ok()
-            .map(|i| &self.glyphs[i]);
+        let g = self.glyphs.binary_search_by_key(&c, |g| g.c).ok().map(|i| &self.glyphs[i]);
         debug_assert!(g.is_some(), "{c:?} not in the {} px font", self.px);
         g
     }
 
     fn kern(&self, a: char, b: char) -> i32 {
-        self.kerning
-            .binary_search_by(|&(x, y, _)| (x, y).cmp(&(a, b)))
-            .map_or(0, |i| self.kerning[i].2 as i32)
+        self.kerning.binary_search_by(|&(x, y, _)| (x, y).cmp(&(a, b))).map_or(0, |i| self.kerning[i].2 as i32)
     }
 
     /// Calls `f` with each glyph and its pen position (1/64 px from the start).
@@ -180,10 +169,7 @@ pub struct Line {
 
 impl Line {
     pub fn new(args: fmt::Arguments<'_>) -> Self {
-        let mut l = Self {
-            buf: [0; 64],
-            len: 0,
-        };
+        let mut l = Self { buf: [0; 64], len: 0 };
         let _ = l.write_fmt(args);
         l
     }
@@ -238,10 +224,7 @@ pub fn text<D: DrawTarget<Color = Rgb565>>(
         "{text:?} out of the screen ({left}..{})",
         left + (r - l)
     );
-    Ok(Rectangle::new(
-        Point::new(left, baseline - f.cap as i32),
-        Size::new((r - l) as u32, f.cap as u32),
-    ))
+    Ok(Rectangle::new(Point::new(left, baseline - f.cap as i32), Size::new((r - l) as u32, f.cap as u32)))
 }
 
 /// Draws `text` with its pen starting at `origin` on `baseline`.
@@ -261,16 +244,11 @@ fn draw_at<D: DrawTarget<Color = Rgb565>>(
         let gx = origin + round64(pen) + g.x as i32;
         let gy = baseline - g.y as i32;
         let start = g.off as usize * 2;
-        let pixels = (0..g.h as i32)
-            .flat_map(move |row| (0..g.w as i32).map(move |col| (row, col)))
-            .filter_map(|(row, col)| {
+        let pixels =
+            (0..g.h as i32).flat_map(move |row| (0..g.w as i32).map(move |col| (row, col))).filter_map(|(row, col)| {
                 let i = start + (row * g.w as i32 + col) as usize;
                 let byte = f.bitmaps[i / 2];
-                let a = if i.is_multiple_of(2) {
-                    byte >> 4
-                } else {
-                    byte & 0x0f
-                };
+                let a = if i.is_multiple_of(2) { byte >> 4 } else { byte & 0x0f };
                 (a > 0).then(|| Pixel(Point::new(gx + col, gy + row), blend(s.bg, s.color, a)))
             });
         res = d.draw_iter(pixels);
@@ -299,24 +277,14 @@ pub fn value<D: DrawTarget<Color = Rgb565>>(
     let baseline = cy + (f.cap as i32 + 1) / 2;
     draw_at(d, s, text, origin, baseline)?;
     let (tl, tr) = f.ink(text, s.tracking);
-    debug_assert!(
-        origin + tl >= 0 && origin + tr <= d.bounding_box().size.width as i32,
-        "{text:?} out of the screen"
-    );
-    Ok(Rectangle::new(
-        Point::new(origin + tl, baseline - f.cap as i32),
-        Size::new((tr - tl) as u32, f.cap as u32),
-    ))
+    debug_assert!(origin + tl >= 0 && origin + tr <= d.bounding_box().size.width as i32, "{text:?} out of the screen");
+    Ok(Rectangle::new(Point::new(origin + tl, baseline - f.cap as i32), Size::new((tr - tl) as u32, f.cap as u32)))
 }
 
 /// Where the pen starts for [`value`].
 fn value_origin(f: &Font, tracking: i16, text: &str, min: &str, x: i32, align: Align) -> i32 {
     let zeros = Line::new(format_args!("{}", Zeros(text)));
-    let template = if zeros.as_str().chars().count() >= min.chars().count() {
-        zeros.as_str()
-    } else {
-        min
-    };
+    let template = if zeros.as_str().chars().count() >= min.chars().count() { zeros.as_str() } else { min };
     let (l, r) = f.ink(template, tracking);
     let template_origin = match align {
         Align::Left => x - l,
@@ -360,11 +328,7 @@ pub fn blend(bg: Rgb565, fg: Rgb565, a: u8) -> Rgb565 {
         return fg;
     }
     let mix = |b: u8, f: u8| ((b as u16 * (15 - a as u16) + f as u16 * a as u16 + 7) / 15) as u8;
-    Rgb565::new(
-        mix(bg.r(), fg.r()),
-        mix(bg.g(), fg.g()),
-        mix(bg.b(), fg.b()),
-    )
+    Rgb565::new(mix(bg.r(), fg.r()), mix(bg.g(), fg.g()), mix(bg.b(), fg.b()))
 }
 
 #[cfg(test)]
@@ -399,25 +363,16 @@ mod tests {
             &MARK,
         ] {
             assert!(f.glyphs.windows(2).all(|w| w[0].c < w[1].c), "{} px", f.px);
-            assert!(
-                f.kerning
-                    .windows(2)
-                    .all(|w| (w[0].0, w[0].1) < (w[1].0, w[1].1)),
-                "{} px",
-                f.px
-            );
+            assert!(f.kerning.windows(2).all(|w| (w[0].0, w[0].1) < (w[1].0, w[1].1)), "{} px", f.px);
             for g in f.glyphs {
-                assert!(
-                    g.off as usize + (g.w as usize * g.h as usize).div_ceil(2) <= f.bitmaps.len()
-                );
+                assert!(g.off as usize + (g.w as usize * g.h as usize).div_ceil(2) <= f.bitmaps.len());
             }
         }
     }
 
     #[test]
     fn figures_are_tabular() {
-        let w: [u16; 10] =
-            core::array::from_fn(|i| VALUE.glyph(char::from(b'0' + i as u8)).unwrap().adv);
+        let w: [u16; 10] = core::array::from_fn(|i| VALUE.glyph(char::from(b'0' + i as u8)).unwrap().adv);
         assert!(w.iter().all(|&x| x == w[0]));
     }
 

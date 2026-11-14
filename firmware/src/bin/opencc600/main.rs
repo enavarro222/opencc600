@@ -58,10 +58,10 @@ use alloc::vec::Vec;
 
 mod app;
 mod config;
-mod remote;
 mod nrf;
 mod pairing;
 mod receiver;
+mod remote;
 mod ride;
 mod route_file;
 mod screen;
@@ -78,7 +78,9 @@ use route_file::{ATLAS_RECEIVED, ATLAS_STORED, load_atlas, store_atlas};
 use route_file::{MAP_RECEIVED, ROUTE_RECEIVED, bench_map, load_map, load_route, store_map, store_route};
 use screen::{BACKLIGHT, NIGHT, bench, draw_message, draw_status, theme, view_of};
 use trip_log::TripLog;
-use usb::{BENCH_MAP, DRY_POWER_OFF, SCREEN, SHOWN_RIDE, SIM_LIGHT, STORAGE_FILL, storage_fill, storage_fill_start, usb_keys};
+use usb::{
+    BENCH_MAP, DRY_POWER_OFF, SCREEN, SHOWN_RIDE, SIM_LIGHT, STORAGE_FILL, storage_fill, storage_fill_start, usb_keys,
+};
 
 // App descriptor read by the ESP-IDF second-stage bootloader (the vendor one stays in place); its version the git
 // tag and the commit, not the crate's.
@@ -94,10 +96,7 @@ esp_bootloader_esp_idf::esp_app_desc!(
     esp_bootloader_esp_idf::SECURE_VERSION
 );
 
-#[allow(
-    clippy::large_stack_frames,
-    reason = "it's not unusual to allocate larger buffers etc. in main"
-)]
+#[allow(clippy::large_stack_frames, reason = "it's not unusual to allocate larger buffers etc. in main")]
 #[esp_rtos::main]
 async fn main(spawner: Spawner) -> ! {
     esp_println::logger::init_logger_from_env();
@@ -128,31 +127,27 @@ async fn main(spawner: Spawner) -> ! {
     // RD is held high (we never read from the panel); `_rd` must live as long as the panel.
     let _rd = Output::new(peripherals.GPIO39, Level::High, OutputConfig::default());
     let lcd_cam = LcdCam::new(peripherals.LCD_CAM);
-    let bus = I8080::new(
-        lcd_cam.lcd,
-        peripherals.DMA_CH0,
-        i8080::Config::default().with_frequency(Rate::from_mhz(15)),
-    )
-    .unwrap()
-    .with_cs(peripherals.GPIO2)
-    .with_dc(peripherals.GPIO40)
-    .with_wrx(peripherals.GPIO3)
-    .with_data0(peripherals.GPIO4)
-    .with_data1(peripherals.GPIO38)
-    .with_data2(peripherals.GPIO5)
-    .with_data3(peripherals.GPIO37)
-    .with_data4(peripherals.GPIO6)
-    .with_data5(peripherals.GPIO36)
-    .with_data6(peripherals.GPIO7)
-    .with_data7(peripherals.GPIO35)
-    .with_data8(peripherals.GPIO8)
-    .with_data9(peripherals.GPIO34)
-    .with_data10(peripherals.GPIO9)
-    .with_data11(peripherals.GPIO33)
-    .with_data12(peripherals.GPIO10)
-    .with_data13(peripherals.GPIO47)
-    .with_data14(peripherals.GPIO11)
-    .with_data15(peripherals.GPIO48);
+    let bus = I8080::new(lcd_cam.lcd, peripherals.DMA_CH0, i8080::Config::default().with_frequency(Rate::from_mhz(15)))
+        .unwrap()
+        .with_cs(peripherals.GPIO2)
+        .with_dc(peripherals.GPIO40)
+        .with_wrx(peripherals.GPIO3)
+        .with_data0(peripherals.GPIO4)
+        .with_data1(peripherals.GPIO38)
+        .with_data2(peripherals.GPIO5)
+        .with_data3(peripherals.GPIO37)
+        .with_data4(peripherals.GPIO6)
+        .with_data5(peripherals.GPIO36)
+        .with_data6(peripherals.GPIO7)
+        .with_data7(peripherals.GPIO35)
+        .with_data8(peripherals.GPIO8)
+        .with_data9(peripherals.GPIO34)
+        .with_data10(peripherals.GPIO9)
+        .with_data11(peripherals.GPIO33)
+        .with_data12(peripherals.GPIO10)
+        .with_data13(peripherals.GPIO47)
+        .with_data14(peripherals.GPIO11)
+        .with_data15(peripherals.GPIO48);
     let dma_buf = dma_tx_buffer!(panel::BAND_BYTES).unwrap();
     let mut panel = Panel::new(bus, dma_buf);
     info!("panel initialised");
@@ -180,18 +175,13 @@ async fn main(spawner: Spawner) -> ! {
     };
     // Rides interrupted by a power cut, a crash or a power off during a pause: the newest one is offered to resume
     // (reopened paused below), older ones are closed with what had been written.
-    let interrupted = fs
-        .as_ref()
-        .ok()
-        .and_then(|fs| recorder::interrupted(fs).ok().flatten());
+    let interrupted = fs.as_ref().ok().and_then(|fs| recorder::interrupted(fs).ok().flatten());
     if let Ok(fs) = fs.as_ref()
         && let Err(e) = recorder::recover(fs, utc_offset(None), interrupted, |r| info!("ride recovered: {r:?}"))
     {
         warn!("ride recovery: littlefs error {}", e.code());
     }
-    let loaded = fs
-        .as_ref()
-        .map_or_else(|_| settings::Settings::default(), load_settings);
+    let loaded = fs.as_ref().map_or_else(|_| settings::Settings::default(), load_settings);
     SETTINGS.lock(|s| s.set(Some(loaded)));
     if let Ok(fs) = fs.as_ref() {
         remote::load(fs);
@@ -214,13 +204,8 @@ async fn main(spawner: Spawner) -> ! {
 
     // GNSS: UART0 through UHCI DMA, drained by a task on the thread-mode executor (the DMA does not need it to be
     // fast, only regular).
-    let gnss = GnssUart::new(
-        peripherals.UART0,
-        peripherals.GPIO1,
-        peripherals.GPIO0,
-        peripherals.UHCI0,
-        peripherals.DMA_CH1,
-    );
+    let gnss =
+        GnssUart::new(peripherals.UART0, peripherals.GPIO1, peripherals.GPIO0, peripherals.UHCI0, peripherals.DMA_CH1);
     spawner.spawn(gnss_task(gnss).unwrap());
     // Test hook: key presses typed on the USB serial port (esp-println keeps writing the log on the TX side).
     let (usb_rx, _usb_tx) = UsbSerialJtag::new(peripherals.USB_DEVICE).split();
@@ -264,9 +249,7 @@ async fn main(spawner: Spawner) -> ! {
     // nRF link on an interrupt executor, so it preempts the main loop: the UART FIFO holds 128 bytes, ~11 ms at
     // 115200 baud, less than a screen redraw + flush (~25 ms) on the thread-mode executor.
     static NRF_EXECUTOR: StaticCell<InterruptExecutor<1>> = StaticCell::new();
-    let nrf_spawner = NRF_EXECUTOR
-        .init(InterruptExecutor::new(peripherals.FROM_CPU_INTR1))
-        .start(Priority::Priority2);
+    let nrf_spawner = NRF_EXECUTOR.init(InterruptExecutor::new(peripherals.FROM_CPU_INTR1)).start(Priority::Priority2);
     nrf_spawner.spawn(nrf_link(peripherals.UART2, peripherals.GPIO42, peripherals.GPIO41).unwrap());
 
     // Vendor boot (`INIT_QUERY`): power-on command, then the power-on reason query.
@@ -289,10 +272,7 @@ async fn main(spawner: Spawner) -> ! {
     }
     ui.show_splash();
     // the newest finished ride: resumable until the app has it (from the end screen and the rides screen)
-    let mut last_finished = fs
-        .as_ref()
-        .ok()
-        .and_then(|fs| recorder::last_finished(fs).ok().flatten());
+    let mut last_finished = fs.as_ref().ok().and_then(|fs| recorder::last_finished(fs).ok().flatten());
     // the ride in progress, else the last one saved (the "saved" screen)
     let mut ride_shown = ride.as_deref().map(Ride::info).unwrap_or_default();
     let mut trip_log: Option<TripLog> = None;
@@ -751,9 +731,7 @@ async fn main(spawner: Spawner) -> ! {
         };
         let mut view = view_of(&state, &ride_shown, resumable);
         view.rides = rides_view;
-        let route = route_data
-            .as_deref()
-            .and_then(|d| route::Route::parse(d).ok());
+        let route = route_data.as_deref().and_then(|d| route::Route::parse(d).ok());
         // checked whole once, when it came: read at every frame, the CRC of a big map would take tens of ms
         let bg_map = map_data.as_deref().and_then(|d| route::map::Map::read(d).ok());
         if BENCH_MAP.try_take().is_some()
@@ -809,11 +787,7 @@ async fn main(spawner: Spawner) -> ! {
             None => sparse_told = false,
             _ => {}
         }
-        auto_off = ui.tick(
-            Instant::now().as_millis(),
-            ride_info.map(|r| r.running),
-            &view,
-        );
+        auto_off = ui.tick(Instant::now().as_millis(), ride_info.map(|r| r.running), &view);
         if auto_off.is_some() {
             info!("auto off: still for {} min", settings().auto_off_min);
         }

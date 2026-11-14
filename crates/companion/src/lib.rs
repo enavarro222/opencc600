@@ -19,9 +19,7 @@ use alloc::vec::Vec;
 
 use protocol_cc600::payload::{ActivityEntry, DeviceInfo, ReadActivity};
 use protocol_cc600::transfer::{self, Begin, Chunk, Kind, Partial, Receiver};
-use protocol_cc600::{
-    CRC16_INIT, ErrorCode, Frame, HEADER_LEN, MAX_FRAME, MAX_PAYLOAD, Op, TRAILER_LEN, crc16_update,
-};
+use protocol_cc600::{CRC16_INIT, ErrorCode, Frame, HEADER_LEN, MAX_FRAME, MAX_PAYLOAD, Op, TRAILER_LEN, crc16_update};
 
 /// File bytes the app may send before an acknowledgement: the acks, not the radio, set the speed. Each chunk takes a
 /// packet of the BLE host's pool (`trouble-host`, shared with the sensors; firmware/Cargo.toml). Measured on a CC600
@@ -138,13 +136,11 @@ impl Session {
 
     /// The file being received, if any: kind, bytes held, size.
     pub fn receiving(&self) -> Option<(Kind, u32, u32)> {
-        self.partial
-            .map(|p| (p.begin.kind, p.received, p.begin.size))
+        self.partial.map(|p| (p.begin.kind, p.received, p.begin.size))
     }
 
     fn skip_frame(&mut self) {
-        let len =
-            HEADER_LEN + u16::from_le_bytes([self.input[3], self.input[4]]) as usize + TRAILER_LEN;
+        let len = HEADER_LEN + u16::from_le_bytes([self.input[3], self.input[4]]) as usize + TRAILER_LEN;
         self.input.drain(..len.min(self.input.len()));
     }
 
@@ -282,11 +278,7 @@ impl Session {
                     return self.error(seq, ErrorCode::NoSpace);
                 }
                 self.partial = self.receiver.progress();
-                self.events.push(Event::Receiving {
-                    kind: begin.kind,
-                    received: ready.next,
-                    size: begin.size,
-                });
+                self.events.push(Event::Receiving { kind: begin.kind, received: ready.next, size: begin.size });
                 self.reply(Op::TransferReady, seq, &ready.to_bytes());
             }
             Err(code) => self.error(seq, code),

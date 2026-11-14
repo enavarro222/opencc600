@@ -47,20 +47,8 @@ const INIT: &[(u8, &[u8], u32)] = &[
     (0xC4, &[0x20], 1),
     (0xC6, &[0x0F], 1),
     (0xD0, &[0xA4, 0xA1], 1),
-    (
-        0xE0,
-        &[
-            0xF0, 0x06, 0x0B, 0x06, 0x07, 0x25, 0x34, 0x44, 0x4A, 0x38, 0x14, 0x13, 0x2E, 0x34,
-        ],
-        1,
-    ),
-    (
-        0xE1,
-        &[
-            0xF0, 0x0C, 0x10, 0x0A, 0x09, 0x06, 0x33, 0x43, 0x49, 0x36, 0x12, 0x14, 0x2A, 0x32,
-        ],
-        1,
-    ),
+    (0xE0, &[0xF0, 0x06, 0x0B, 0x06, 0x07, 0x25, 0x34, 0x44, 0x4A, 0x38, 0x14, 0x13, 0x2E, 0x34], 1),
+    (0xE1, &[0xF0, 0x0C, 0x10, 0x0A, 0x09, 0x06, 0x33, 0x43, 0x49, 0x36, 0x12, 0x14, 0x2A, 0x32], 1),
     (0xE9, &[0x11, 0x11, 0x03], 1),
     (INVON, &[], 1),
 ];
@@ -87,12 +75,7 @@ impl<'d> Panel<'d> {
     /// Runs the vendor init sequence, clears the GRAM to black, then turns the display on.
     pub fn new(bus: I8080<'d, Blocking>, buf: DmaTxBuf) -> Self {
         assert!(buf.capacity() >= BAND_BYTES);
-        let mut panel = Self {
-            bus: Some(bus),
-            buf: Some(buf),
-            delay: Delay::new(),
-            stats: Stats::default(),
-        };
+        let mut panel = Self { bus: Some(bus), buf: Some(buf), delay: Delay::new(), stats: Stats::default() };
         panel.command(SWRESET, &[]);
         panel.delay.delay_millis(20);
         for &(cmd, params, ms) in INIT {
@@ -136,10 +119,7 @@ impl<'d> Panel<'d> {
         let x1 = (WIDTH - 1) as u16;
         let (y0, y1) = (y0 as u16, (y1 - 1) as u16);
         self.command(CASET, &[0, 0, (x1 >> 8) as u8, x1 as u8]);
-        self.command(
-            RASET,
-            &[(y0 >> 8) as u8, y0 as u8, (y1 >> 8) as u8, y1 as u8],
-        );
+        self.command(RASET, &[(y0 >> 8) as u8, y0 as u8, (y1 >> 8) as u8, y1 as u8]);
     }
 
     /// Writes `lines` full-width lines from `y0`; `fill` writes their little-endian RGB565 bytes.
@@ -168,11 +148,8 @@ impl<'d> Panel<'d> {
     pub fn flush(&mut self, fb: &FrameBuffer) {
         for (band, px) in fb.px.chunks(WIDTH * BAND_LINES).enumerate() {
             // SAFETY: u16 -> u8 view of the same memory; the target is little-endian, as the bus expects.
-            let bytes =
-                unsafe { core::slice::from_raw_parts(px.as_ptr().cast::<u8>(), px.len() * 2) };
-            self.write_lines(band * BAND_LINES, px.len() / WIDTH, |dst| {
-                dst.copy_from_slice(bytes)
-            });
+            let bytes = unsafe { core::slice::from_raw_parts(px.as_ptr().cast::<u8>(), px.len() * 2) };
+            self.write_lines(band * BAND_LINES, px.len() / WIDTH, |dst| dst.copy_from_slice(bytes));
         }
     }
 }
@@ -184,9 +161,7 @@ pub struct FrameBuffer {
 
 impl FrameBuffer {
     pub fn new() -> Self {
-        Self {
-            px: vec![0; WIDTH * HEIGHT].into_boxed_slice(),
-        }
+        Self { px: vec![0; WIDTH * HEIGHT].into_boxed_slice() }
     }
 }
 
@@ -206,10 +181,7 @@ impl DrawTarget for FrameBuffer {
     type Color = Rgb565;
     type Error = Infallible;
 
-    fn draw_iter<I: IntoIterator<Item = Pixel<Rgb565>>>(
-        &mut self,
-        pixels: I,
-    ) -> Result<(), Infallible> {
+    fn draw_iter<I: IntoIterator<Item = Pixel<Rgb565>>>(&mut self, pixels: I) -> Result<(), Infallible> {
         for Pixel(p, c) in pixels {
             if let (Ok(x @ 0..240), Ok(y @ 0..320)) = (usize::try_from(p.x), usize::try_from(p.y)) {
                 self.px[y * WIDTH + x] = RawU16::from(c).into_inner();

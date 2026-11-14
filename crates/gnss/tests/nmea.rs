@@ -21,25 +21,14 @@ fn replay(data: &[u8], chunk: usize) -> (Vec<Fix>, gnss::Stats) {
 #[test]
 fn capture_epochs() {
     let (epochs, stats) = replay(CAPTURE, 1024);
-    assert_eq!(
-        stats.bad_checksum + stats.cut + stats.too_long + stats.malformed,
-        0,
-        "{stats:?}"
-    );
+    assert_eq!(stats.bad_checksum + stats.cut + stats.too_long + stats.malformed, 0, "{stats:?}");
     assert_eq!(stats.sentences, 253);
     // the capture starts at an RMC without its GGA: 9 complete epochs out of 10
     assert_eq!(epochs.len(), 9);
     let last = epochs.last().unwrap();
     assert!(last.valid);
     assert_eq!((last.quality, last.sats_used), (1, 18));
-    assert_eq!(
-        last.date,
-        Some(gnss::Date {
-            year: 2026,
-            month: 10,
-            day: 19
-        })
-    );
+    assert_eq!(last.date, Some(gnss::Date { year: 2026, month: 10, day: 19 }));
     // fake place of the fixture: 45°00.00108'N 6°00.00063'E at epoch 9
     assert_eq!(last.lat_e7, Some(450_000_000 + 108 * 100 / 60));
     assert_eq!(last.lon_e7, Some(60_000_000 + 63 * 100 / 60));
@@ -66,15 +55,7 @@ fn split_anywhere() {
 fn rmc_fields() {
     let mut fix = Fix::default();
     fix.update("GNRMC,123519.250,A,4807.03800,N,01131.00000,W,10.0,084.40,230394,,,A,V");
-    assert_eq!(
-        fix.time,
-        Some(gnss::Time {
-            hour: 12,
-            minute: 35,
-            second: 19,
-            millis: 250
-        })
-    );
+    assert_eq!(fix.time, Some(gnss::Time { hour: 12, minute: 35, second: 19, millis: 250 }));
     assert_eq!(fix.lat_e7, Some(481_173_000)); // 48° + 7.038' / 60
     assert_eq!(fix.lon_e7, Some(-115_166_666)); // 11° + 31' / 60, west
     assert_eq!(fix.speed_mm_s, Some(5144)); // 10 kn

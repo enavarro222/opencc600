@@ -28,10 +28,7 @@ pub(crate) const ROUTE_MAX: usize = 64 * 1024;
 pub(crate) static ROUTE_RECEIVED: Signal<CriticalSectionRawMutex, Option<Vec<u8>>> = Signal::new();
 
 /// A whole file, up to `max` bytes; `None` when there is none or it cannot be read.
-#[allow(
-    clippy::large_stack_frames,
-    reason = "littlefs file handle, from main: at boot and when a route comes"
-)]
+#[allow(clippy::large_stack_frames, reason = "littlefs file handle, from main: at boot and when a route comes")]
 fn read_file(fs: &Fs<'_>, name: &str, max: usize) -> Option<Vec<u8>> {
     let path = littlefs2::path::PathBuf::try_from(name).unwrap();
     fs.open_file_and_then(&path, |file| {
@@ -53,12 +50,7 @@ pub(crate) fn load_route(fs: &Fs<'_>) -> Option<Vec<u8>> {
     let data = read_file(fs, ROUTE_FILE, ROUTE_MAX)?;
     match route::Route::parse(&data) {
         Ok(r) => {
-            info!(
-                "route: {:?}, {} points, {} m",
-                r.name(),
-                r.info.count,
-                r.info.length_dm / 10
-            );
+            info!("route: {:?}, {} points, {} m", r.name(), r.info.count, r.info.length_dm / 10);
             Some(data)
         }
         Err(e) => {
@@ -69,10 +61,7 @@ pub(crate) fn load_route(fs: &Fs<'_>) -> Option<Vec<u8>> {
 }
 
 /// Checks a route received and makes it the route (`None`: removes the route); returns the route now.
-#[allow(
-    clippy::large_stack_frames,
-    reason = "littlefs file handles, once a route from main"
-)]
+#[allow(clippy::large_stack_frames, reason = "littlefs file handles, once a route from main")]
 pub(crate) fn store_route(fs: &Fs<'_>, data: Option<Vec<u8>>) -> Option<Vec<u8>> {
     let path = littlefs2::path::PathBuf::try_from(ROUTE_FILE).unwrap();
     let Some(data) = data else {
@@ -88,12 +77,7 @@ pub(crate) fn store_route(fs: &Fs<'_>, data: Option<Vec<u8>>) -> Option<Vec<u8>>
     match fs.write(&new, &data).and_then(|()| fs.rename(&new, &path)) {
         Ok(()) => {
             let r = route::Route::parse(&data).unwrap();
-            info!(
-                "route: loaded {:?}, {} points, {} m",
-                r.name(),
-                r.info.count,
-                r.info.length_dm / 10
-            );
+            info!("route: loaded {:?}, {} points, {} m", r.name(), r.info.count, r.info.length_dm / 10);
             Some(data)
         }
         Err(e) => {
@@ -174,9 +158,7 @@ pub(crate) fn load_map(fs: &Fs<'_>, route_file: Option<&[u8]>) -> Option<Vec<u8>
         MAP_BYTES.store(0, Ordering::Relaxed);
         return None;
     }
-    map_of(route_file, read_file(fs, MAP_FILE, MAP_MAX)?)
-        .inspect_err(|why| warn!("map: {why}"))
-        .ok()
+    map_of(route_file, read_file(fs, MAP_FILE, MAP_MAX)?).inspect_err(|why| warn!("map: {why}")).ok()
 }
 
 /// The map, if it was made for this route; else why not, for the screen.
@@ -193,10 +175,7 @@ fn map_of(route_file: &[u8], data: Vec<u8>) -> Result<Vec<u8>, &'static str> {
 
 /// Stores a map received when it is the route's (checked first: the flash is not spent on another one); returns it,
 /// or why it was not kept. The caller lets go of the map it shows before: two maps at once may not fit the PSRAM.
-#[allow(
-    clippy::large_stack_frames,
-    reason = "littlefs file handles, once a map from main"
-)]
+#[allow(clippy::large_stack_frames, reason = "littlefs file handles, once a map from main")]
 pub(crate) fn store_map(fs: &Fs<'_>, data: Vec<u8>, route_file: Option<&[u8]>) -> Result<Vec<u8>, &'static str> {
     let data = map_of(route_file.ok_or("Pas de trace sur le compteur")?, data)?;
     let path = littlefs2::path::PathBuf::try_from(MAP_FILE).unwrap();
@@ -216,10 +195,7 @@ pub(crate) fn store_map(fs: &Fs<'_>, data: Vec<u8>, route_file: Option<&[u8]>) -
 
 /// The map page drawn on the route, at each zoom, with the background map and without (the test hook's
 /// `bench map`).
-#[allow(
-    clippy::large_stack_frames,
-    reason = "a view and a Ui copy, from main, on request of the test hook"
-)]
+#[allow(clippy::large_stack_frames, reason = "a view and a Ui copy, from main, on request of the test hook")]
 pub(crate) fn bench_map(fb: &mut FrameBuffer, r: &route::Route<'_>, m: Option<&route::map::Map<'_>>, view: &ui::View) {
     let p = r.points().nth(r.info.count as usize / 3).unwrap();
     let mut ui = ui::Ui::new();
@@ -267,7 +243,5 @@ pub(crate) fn bench_map(fb: &mut FrameBuffer, r: &route::Route<'_>, m: Option<&r
     let t = Instant::now();
     fb.clear(Rgb565::WHITE).unwrap();
     let clear = t.elapsed().as_micros();
-    info!(
-        "bench: map page without the route {no_route} ms, Essential page {essential} ms, clear {clear} us"
-    );
+    info!("bench: map page without the route {no_route} ms, Essential page {essential} ms, clear {clear} us");
 }

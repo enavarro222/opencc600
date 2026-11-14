@@ -35,10 +35,7 @@ pub(super) fn shape<D: DrawTarget<Color = Rgb565>>(
             let mut n = 0u8;
             for sy in 0..4 {
                 for sx in 0..4 {
-                    n += inside(
-                        x as f32 + (sx as f32 + 0.5) / 4.0,
-                        y as f32 + (sy as f32 + 0.5) / 4.0,
-                    ) as u8;
+                    n += inside(x as f32 + (sx as f32 + 0.5) / 4.0, y as f32 + (sy as f32 + 0.5) / 4.0) as u8;
                 }
             }
             (n > 0).then(|| Pixel(Point::new(x, y), fonts::blend(bg, c, n * 15 / 16)))
@@ -57,15 +54,8 @@ pub(super) fn disc<D: DrawTarget<Color = Rgb565>>(
 ) -> Result<(), D::Error> {
     let (cx, cy) = (cx + 0.5, cy + 0.5);
     // no floor() without std: the coordinates are positive, a cast truncates, one pixel more on each side
-    let area = rect(
-        (cx - r) as i32 - 1,
-        (cy - r) as i32 - 1,
-        (cx + r) as i32 + 1,
-        (cy + r) as i32 + 1,
-    );
-    shape(d, area, c, bg, |x, y| {
-        (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r
-    })
+    let area = rect((cx - r) as i32 - 1, (cy - r) as i32 - 1, (cx + r) as i32 + 1, (cy + r) as i32 + 1);
+    shape(d, area, c, bg, |x, y| (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r)
 }
 
 /// A rectangle with round corners of radius `r`: the inside filled at once, the corners sampled.
@@ -83,20 +73,13 @@ pub(crate) fn rounded<D: DrawTarget<Color = Rgb565>>(
     fill(d, rect(x0, y0 + r, x1 - 1, y1 - r - 1), c)?;
     let rf = r as f32;
     for (left, upper) in [(true, true), (false, true), (true, false), (false, false)] {
-        let (cx, cy) = (
-            if left { x0 + r } else { x1 - r },
-            if upper { y0 + r } else { y1 - r },
-        );
+        let (cx, cy) = (if left { x0 + r } else { x1 - r }, if upper { y0 + r } else { y1 - r });
         let corner = if left { (x0, cx - 1) } else { (cx, x1 - 1) };
         let rows = if upper { (y0, cy - 1) } else { (cy, y1 - 1) };
         let (fx, fy) = (cx as f32, cy as f32);
-        shape(
-            d,
-            rect(corner.0, rows.0, corner.1, rows.1),
-            c,
-            bg,
-            |x, y| (x - fx) * (x - fx) + (y - fy) * (y - fy) <= rf * rf,
-        )?;
+        shape(d, rect(corner.0, rows.0, corner.1, rows.1), c, bg, |x, y| {
+            (x - fx) * (x - fx) + (y - fy) * (y - fy) <= rf * rf
+        })?;
     }
     Ok(())
 }

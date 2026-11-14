@@ -87,24 +87,15 @@ impl Fix {
         self.valid = f.next() == Some("A");
         let lat = coord(f.next(), f.next(), 2);
         let lon = coord(f.next(), f.next(), 3);
-        let speed = f
-            .next()
-            .and_then(|s| fixed(s, 3))
-            .map(|kn_milli| (kn_milli as u64 * 1852 / 3600) as u32);
+        let speed = f.next().and_then(|s| fixed(s, 3)).map(|kn_milli| (kn_milli as u64 * 1852 / 3600) as u32);
         let course = f.next().and_then(|s| fixed(s, 2)).map(|c| c as u16);
         self.date = f.next().and_then(date);
         if self.valid {
-            (self.lat_e7, self.lon_e7, self.speed_mm_s, self.course_cdeg) =
-                (lat, lon, speed, course);
+            (self.lat_e7, self.lon_e7, self.speed_mm_s, self.course_cdeg) = (lat, lon, speed, course);
         } else {
-            (self.lat_e7, self.lon_e7, self.speed_mm_s, self.course_cdeg) =
-                (None, None, None, None);
+            (self.lat_e7, self.lon_e7, self.speed_mm_s, self.course_cdeg) = (None, None, None, None);
         }
-        if time.is_some() && time == self.gga_time {
-            Epoch::Complete
-        } else {
-            Epoch::Partial
-        }
+        if time.is_some() && time == self.gga_time { Epoch::Complete } else { Epoch::Partial }
     }
 
     fn gga<'a>(&mut self, mut f: impl Iterator<Item = &'a str>) -> Epoch {
@@ -113,37 +104,23 @@ impl Fix {
         let mut f = f.skip(4);
         self.quality = f.next().and_then(|s| s.parse().ok()).unwrap_or(0);
         self.sats_used = f.next().and_then(|s| s.parse().ok()).unwrap_or(0);
-        self.hdop_c = f
-            .next()
-            .and_then(|s| fixed(s, 2))
-            .map(|h| h.min(u16::MAX as u32) as u16);
+        self.hdop_c = f.next().and_then(|s| fixed(s, 2)).map(|h| h.min(u16::MAX as u32) as u16);
         self.alt_dm = f.next().and_then(|s| signed_fixed(s, 1));
         Epoch::Partial
     }
 
     fn gsv<'a>(&mut self, talker: &str, mut f: impl Iterator<Item = &'a str>) -> Epoch {
         // 1 messages, 2 message number, 3 satellites in view (this talker)
-        let (Some(_), Some(_), Some(n)) = (
-            f.next(),
-            f.next(),
-            f.next().and_then(|s| s.parse::<u8>().ok()),
-        ) else {
+        let (Some(_), Some(_), Some(n)) = (f.next(), f.next(), f.next().and_then(|s| s.parse::<u8>().ok())) else {
             return Epoch::Ignored;
         };
         let key = u16::from_be_bytes([talker.as_bytes()[0], talker.as_bytes()[1]]);
-        let slot = self
-            .in_view
-            .iter()
-            .position(|&(k, _)| k == key)
-            .or_else(|| self.in_view.iter().position(|&(k, _)| k == 0));
+        let slot =
+            self.in_view.iter().position(|&(k, _)| k == key).or_else(|| self.in_view.iter().position(|&(k, _)| k == 0));
         if let Some(i) = slot {
             self.in_view[i] = (key, n);
         }
-        self.sats_in_view = self
-            .in_view
-            .iter()
-            .map(|&(_, n)| n)
-            .fold(0u8, u8::saturating_add);
+        self.sats_in_view = self.in_view.iter().map(|&(_, n)| n).fold(0u8, u8::saturating_add);
         Epoch::Partial
     }
 }
@@ -154,17 +131,8 @@ fn time(s: &str) -> Option<Time> {
     if b.len() < 6 {
         return None;
     }
-    let millis = s
-        .get(6..)
-        .filter(|f| !f.is_empty())
-        .and_then(|f| fixed(f, 3))
-        .unwrap_or(0) as u16;
-    Some(Time {
-        hour: two(b, 0)?,
-        minute: two(b, 2)?,
-        second: two(b, 4)?,
-        millis,
-    })
+    let millis = s.get(6..).filter(|f| !f.is_empty()).and_then(|f| fixed(f, 3)).unwrap_or(0) as u16;
+    Some(Time { hour: two(b, 0)?, minute: two(b, 2)?, second: two(b, 4)?, millis })
 }
 
 /// `ddmmyy`
@@ -173,18 +141,11 @@ fn date(s: &str) -> Option<Date> {
     if b.len() != 6 {
         return None;
     }
-    Some(Date {
-        day: two(b, 0)?,
-        month: two(b, 2)?,
-        year: 2000 + two(b, 4)? as u16,
-    })
+    Some(Date { day: two(b, 0)?, month: two(b, 2)?, year: 2000 + two(b, 4)? as u16 })
 }
 
 fn two(b: &[u8], i: usize) -> Option<u8> {
-    let (h, l) = (
-        b.get(i)?.checked_sub(b'0')?,
-        b.get(i + 1)?.checked_sub(b'0')?,
-    );
+    let (h, l) = (b.get(i)?.checked_sub(b'0')?, b.get(i + 1)?.checked_sub(b'0')?);
     (h < 10 && l < 10).then_some(h * 10 + l)
 }
 
@@ -230,15 +191,8 @@ fn coord(value: Option<&str>, hemi: Option<&str>, deg_digits: usize) -> Option<i
 /// NMEA output the firmware wants, as `$PAIR062,<type>,<rate>` bodies (type 0 GGA, 1 GLL, 2 GSA, 3 GSV, 4 RMC,
 /// 5 VTG, 6 ZDA; rate = once every N fixes, 0 = off). GSV only feeds the satellites-in-view count: every 5 s.
 /// Not saved in the receiver: to send again after each power cycle (see [`is_turned_off`]).
-pub const OUTPUT_SETUP: [&str; 7] = [
-    "PAIR062,0,1",
-    "PAIR062,1,0",
-    "PAIR062,2,0",
-    "PAIR062,3,5",
-    "PAIR062,4,1",
-    "PAIR062,5,0",
-    "PAIR062,6,0",
-];
+pub const OUTPUT_SETUP: [&str; 7] =
+    ["PAIR062,0,1", "PAIR062,1,0", "PAIR062,2,0", "PAIR062,3,5", "PAIR062,4,1", "PAIR062,5,0", "PAIR062,6,0"];
 
 /// True for a sentence that [`OUTPUT_SETUP`] turns off: seeing one means the receiver runs its default output
 /// again (powered off and on by the nRF), so the setup has to be sent again.
@@ -260,13 +214,7 @@ pub fn write_command(body: &str, out: &mut [u8]) -> Option<usize> {
     out[1..=body.len()].copy_from_slice(body.as_bytes());
     let cs = checksum(body.as_bytes());
     let hex = b"0123456789ABCDEF";
-    out[body.len() + 1..].copy_from_slice(&[
-        b'*',
-        hex[(cs >> 4) as usize],
-        hex[(cs & 15) as usize],
-        b'\r',
-        b'\n',
-    ]);
+    out[body.len() + 1..].copy_from_slice(&[b'*', hex[(cs >> 4) as usize], hex[(cs & 15) as usize], b'\r', b'\n']);
     Some(n)
 }
 

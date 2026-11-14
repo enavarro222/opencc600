@@ -149,12 +149,7 @@ fn rides<S: Storage>(fs: &Filesystem<'_, S>, mut f: impl FnMut(&str, usize)) -> 
 }
 
 /// Reads ride `id` (finished or not) into `buf`, returns the length read.
-pub fn read<S: Storage>(
-    fs: &Filesystem<'_, S>,
-    id: u32,
-    finished: bool,
-    buf: &mut [u8],
-) -> Result<usize> {
+pub fn read<S: Storage>(fs: &Filesystem<'_, S>, id: u32, finished: bool, buf: &mut [u8]) -> Result<usize> {
     read_at(fs, id, finished, 0, buf)
 }
 
@@ -196,10 +191,7 @@ impl Name {
 impl core::fmt::Write for Name {
     fn write_str(&mut self, s: &str) -> core::fmt::Result {
         let end = self.len + s.len();
-        self.buf
-            .get_mut(self.len..end)
-            .ok_or(core::fmt::Error)?
-            .copy_from_slice(s.as_bytes());
+        self.buf.get_mut(self.len..end).ok_or(core::fmt::Error)?.copy_from_slice(s.as_bytes());
         self.len = end;
         Ok(())
     }

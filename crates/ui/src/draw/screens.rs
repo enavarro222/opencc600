@@ -1,5 +1,5 @@
-use super::*;
 use super::primitives::{disc, fill, hline, rounded};
+use super::*;
 
 // --- other screens -----------------------------------------------------------------------------------------------
 
@@ -51,33 +51,15 @@ pub(super) fn home<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: &View, 
     let value = t.style(&fonts::ROW);
     let gnss = match v.gnss {
         Gnss::Off => (t.mute, Fmt::new(format_args!("éteint"))),
-        Gnss::Searching { in_view, .. } => (
-            t.warn,
-            Fmt::new(format_args!("{} Recherche · {in_view} sat", icon::RING)),
-        ),
-        Gnss::Fix { used } => (
-            t.ok,
-            Fmt::new(format_args!("{} Fix OK · {used} sat", icon::DOT)),
-        ),
+        Gnss::Searching { in_view, .. } => (t.warn, Fmt::new(format_args!("{} Recherche · {in_view} sat", icon::RING))),
+        Gnss::Fix { used } => (t.ok, Fmt::new(format_args!("{} Fix OK · {used} sat", icon::DOT))),
     };
-    row(
-        d,
-        (&label, "GPS"),
-        (&value.colored(gnss.0), gnss.1.as_str()),
-        143,
-        MARGIN,
-    )?;
+    row(d, (&label, "GPS"), (&value.colored(gnss.0), gnss.1.as_str()), 143, MARGIN)?;
     if let Gnss::Searching { progress, .. } = v.gnss {
         rounded(d, rect(MARGIN, 156, W - MARGIN - 1, 159), 2, t.chip, t.bg)?;
         let w = (W - 2 * MARGIN) * progress.min(100) as i32 / 100;
         if w > 3 {
-            rounded(
-                d,
-                rect(MARGIN, 156, MARGIN + w - 1, 159),
-                2,
-                t.attention,
-                t.chip,
-            )?;
+            rounded(d, rect(MARGIN, 156, MARGIN + w - 1, 159), 2, t.attention, t.chip)?;
         }
     }
     let roles = v.sensors.roles.iter().zip(Role::ALL);
@@ -103,13 +85,7 @@ pub(super) fn home<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: &View, 
         (0, s) => (t.warn, Fmt::new(format_args!("{s} en recherche"))),
         (c, s) => (t.warn, Fmt::new(format_args!("{c} OK, {s} en recherche"))),
     };
-    row(
-        d,
-        (&label, "Capteurs"),
-        (&value.colored(sensors.0), sensors.1.as_str()),
-        176,
-        MARGIN,
-    )?;
+    row(d, (&label, "Capteurs"), (&value.colored(sensors.0), sensors.1.as_str()), 176, MARGIN)?;
     // 4 pages: a smaller font and tighter separators, cut with "…" if still too long
     let mut names = ui.next_pages().names();
     let room = W - 2 * MARGIN - fonts::ROW.width("Pages", 0) - 10;
@@ -124,13 +100,7 @@ pub(super) fn home<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: &View, 
         names = tight;
         &fonts::NOTE
     };
-    row(
-        d,
-        (&label, "Pages"),
-        (&t.style(pages_font), fit(pages_font, names.as_str(), room).as_str()),
-        203,
-        MARGIN,
-    )?;
+    row(d, (&label, "Pages"), (&t.style(pages_font), fit(pages_font, names.as_str(), room).as_str()), 203, MARGIN)?;
     let mut pending = match v.rides_stored {
         Some(0) => (t.fg, Fmt::new(format_args!("aucune"))),
         Some(1) => (t.warn, Fmt::new(format_args!("1 sortie"))),
@@ -144,23 +114,15 @@ pub(super) fn home<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: &View, 
             pending.0 = t.danger;
         }
     }
-    row(
-        d,
-        (&label, "À envoyer"),
-        (&value.colored(pending.0), pending.1.as_str()),
-        230,
-        MARGIN,
-    )
+    row(d, (&label, "À envoyer"), (&value.colored(pending.0), pending.1.as_str()), 230, MARGIN)
 }
 
 pub(super) const MENU_NOTE: (&str, &str) = (
     "Dans l'app :",
     "envoi de la trace, pages de données,\nzones FC et FTP, roue et manivelle,\nréseaux Wi-Fi et serveur de synchro.",
 );
-pub(super) const PAUSE_MENU_NOTE: (&str, &str) = (
-    "",
-    "Pour changer de trace, envoie-la depuis\nl'app, même pendant la sortie.",
-);
+pub(super) const PAUSE_MENU_NOTE: (&str, &str) =
+    ("", "Pour changer de trace, envoie-la depuis\nl'app, même pendant la sortie.");
 
 /// A menu: an optional title, the entries (the selected one in blue), a note.
 pub(super) fn menu<D: DrawTarget<Color = Rgb565>>(
@@ -186,14 +148,7 @@ pub(super) fn menu<D: DrawTarget<Color = Rgb565>>(
         return Ok(());
     }
     if !note_title.is_empty() {
-        fonts::text(
-            d,
-            &t.mute(&fonts::NOTE_BOLD),
-            note_title,
-            MARGIN,
-            cy,
-            Align::Left,
-        )?;
+        fonts::text(d, &t.mute(&fonts::NOTE_BOLD), note_title, MARGIN, cy, Align::Left)?;
         cy += 21;
     }
     note_lines(d, &t.mute(&fonts::NOTE), note, MARGIN, cy, 19)
@@ -264,42 +219,17 @@ pub(super) fn splash<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, t: &Them
     fonts::text(d, &t.style(&fonts::TITLE), cc, x0 + wo, 214, Align::Left)?;
     fonts::text(d, &t.mute(&fonts::BODY), "Rouler en liberté", W / 2, 246, Align::Center)?;
     fonts::text(d, &t.mute(&fonts::NOTE), ui.ble_name(), W / 2, 278, Align::Center)?;
-        fonts::text(d, &t.mute(&fonts::NOTE), crate::VERSION, W / 2, 300, Align::Center)?;
+    fonts::text(d, &t.mute(&fonts::NOTE), crate::VERSION, W / 2, 300, Align::Center)?;
     Ok(())
 }
 
 /// The QR code of [`crate::ABOUT_URL`], a row a word, bit `x` the module `x`: `segno.make(ABOUT_URL, error='m')`
 /// (Python), version 3, to make again when the address changes.
 const ABOUT_QR: [u32; 29] = [
-    0x1fd85f7f,
-    0x10473b41,
-    0x1749a85d,
-    0x174ab15d,
-    0x1749825d,
-    0x10583841,
-    0x1fd5557f,
-    0x000ad700,
-    0x1a4f1aed,
-    0x11f95d90,
-    0x0d964ff9,
-    0x10f4bea8,
-    0x068a3ef1,
-    0x1c7bf504,
-    0x1cca466d,
-    0x096dd69b,
-    0x0ba044df,
-    0x0ea2ba26,
-    0x04229471,
-    0x055a4780,
-    0x07fe217a,
-    0x1f1f3900,
-    0x0b5b3f7f,
-    0x131c9f41,
-    0x1df2485d,
-    0x13a1f75d,
-    0x148e2b5d,
-    0x0bd93241,
-    0x0870b97f,
+    0x1fd85f7f, 0x10473b41, 0x1749a85d, 0x174ab15d, 0x1749825d, 0x10583841, 0x1fd5557f, 0x000ad700, 0x1a4f1aed,
+    0x11f95d90, 0x0d964ff9, 0x10f4bea8, 0x068a3ef1, 0x1c7bf504, 0x1cca466d, 0x096dd69b, 0x0ba044df, 0x0ea2ba26,
+    0x04229471, 0x055a4780, 0x07fe217a, 0x1f1f3900, 0x0b5b3f7f, 0x131c9f41, 0x1df2485d, 0x13a1f75d, 0x148e2b5d,
+    0x0bd93241, 0x0870b97f,
 ];
 
 /// The name, the version and the commit, a QR code to the project's page and its address.
@@ -310,7 +240,7 @@ pub(super) fn about<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, t: &Theme
     let wo = fonts::TITLE.width(open, 0);
     fonts::text(d, &t.mute(&fonts::TITLE), open, MARGIN, 78, Align::Left)?;
     fonts::text(d, &t.style(&fonts::TITLE), cc, MARGIN + wo, 78, Align::Left)?;
-        fonts::text(d, &t.mute(&fonts::BODY), crate::VERSION, W - MARGIN, 78, Align::Right)?;
+    fonts::text(d, &t.mute(&fonts::BODY), crate::VERSION, W - MARGIN, 78, Align::Right)?;
     let build = Fmt::new(format_args!("Build {}", crate::GIT_SHA));
     fonts::text(d, &t.mute(&fonts::NOTE), build.as_str(), MARGIN, 102, Align::Left)?;
     // dark modules on white whatever the theme, two modules of quiet zone around
@@ -480,7 +410,8 @@ pub(super) fn sensors<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: &Vie
         if let (Link::Connected, Some(b)) = (r.link, r.battery) {
             sensor_battery(d, b, W - MARGIN - 16, y + 13, selected, fg, bg, t)?;
         }
-        let name = r.name.as_ref().map_or(if role == Role::Remote { "télécommande" } else { "capteur" }, |n| n.as_str());
+        let name =
+            r.name.as_ref().map_or(if role == Role::Remote { "télécommande" } else { "capteur" }, |n| n.as_str());
         let (state, color) = match r.link {
             Link::Unpaired if role == Role::Remote => (Fmt::new(format_args!("Aucune")), t.mute),
             Link::Unpaired => (Fmt::new(format_args!("Aucun capteur")), t.mute),
@@ -534,7 +465,14 @@ fn sensor_battery<D: DrawTarget<Color = Rgb565>>(
             (false, false) => t.mute,
         };
         let text = Fmt::new(format_args!("{p} %"));
-        fonts::text(d, &Style::new(&fonts::NOTE, color, bg), text.as_str(), right - chrome::BATTERY_W - 4, cy, Align::Right)?;
+        fonts::text(
+            d,
+            &Style::new(&fonts::NOTE, color, bg),
+            text.as_str(),
+            right - chrome::BATTERY_W - 4,
+            cy,
+            Align::Right,
+        )?;
     }
     Ok(())
 }
@@ -595,7 +533,12 @@ pub(super) fn calibrate<D: DrawTarget<Color = Rgb565>>(d: &mut D, v: &View, t: &
 const SCAN_NOTE: &str = "Recherche en cours…\nRéveille le capteur : tourne la roue,\npédale ou mets la ceinture.";
 
 /// The sensors found around for the role being paired, closest first, then "none" if it has one.
-pub(super) fn sensor_scan<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: &View, t: &Theme) -> Result<(), D::Error> {
+pub(super) fn sensor_scan<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    ui: &Ui,
+    v: &View,
+    t: &Theme,
+) -> Result<(), D::Error> {
     const ROW: i32 = 42;
     let role = ui.role();
     let title = Fmt::new(format_args!("RECHERCHE · {}", role.title()));
@@ -648,11 +591,8 @@ fn band<D: DrawTarget<Color = Rgb565>>(
     sub: &str,
 ) -> Result<(), D::Error> {
     fill(d, rect(0, TOP + 1, W - 1, TOP + BAND), bg)?;
-    let (ts, ss, ms) = (
-        Style::new(&fonts::TITLE, fg, bg),
-        Style::new(&fonts::SUB, fg, bg),
-        Style::new(&fonts::MARK, fg, bg),
-    );
+    let (ts, ss, ms) =
+        (Style::new(&fonts::TITLE, fg, bg), Style::new(&fonts::SUB, fg, bg), Style::new(&fonts::MARK, fg, bg));
     let mut buf = [0; 4];
     let mark = char_str(mark, &mut buf);
     let mark_w = fonts::MARK.width(mark, 0);
@@ -662,30 +602,9 @@ fn band<D: DrawTarget<Color = Rgb565>>(
     let (tc, sc, line_gap) = (fonts::TITLE.cap as i32, fonts::SUB.cap as i32, 9);
     let top = TOP + 1 + (BAND - (tc + line_gap + sc) + 1) / 2;
     // the icon as tall as the title and the line under it
-    fonts::text(
-        d,
-        &ms,
-        mark,
-        left,
-        top + (tc + line_gap + sc) / 2,
-        Align::Left,
-    )?;
-    fonts::text(
-        d,
-        &ts,
-        title,
-        left + mark_w + gap,
-        top + tc / 2,
-        Align::Left,
-    )?;
-    fonts::text(
-        d,
-        &ss,
-        sub,
-        left + mark_w + gap,
-        top + tc + line_gap + sc / 2,
-        Align::Left,
-    )?;
+    fonts::text(d, &ms, mark, left, top + (tc + line_gap + sc) / 2, Align::Left)?;
+    fonts::text(d, &ts, title, left + mark_w + gap, top + tc / 2, Align::Left)?;
+    fonts::text(d, &ss, sub, left + mark_w + gap, top + tc + line_gap + sc / 2, Align::Left)?;
     Ok(())
 }
 
@@ -705,19 +624,10 @@ pub(super) fn paused<D: DrawTarget<Color = Rgb565>>(
     let label = t.mute(&fonts::ROW_SMALL);
     let value = t.style(&fonts::TITLE);
     let distance = Fmt::new(format_args!("{} km", km(v.ride.distance_cm).as_str()));
-    let avg = Fmt::new(format_args!(
-        "{} km/h",
-        kmh(v.ride.avg_speed_mm_s()).as_str()
-    ));
+    let avg = Fmt::new(format_args!("{} km/h", kmh(v.ride.avg_speed_mm_s()).as_str()));
     let m = 14;
     row(d, (&label, "Distance"), (&value, distance.as_str()), 123, m)?;
-    row(
-        d,
-        (&label, "En mouvement"),
-        (&value, duration(v.ride.timer_s).as_str()),
-        167,
-        m,
-    )?;
+    row(d, (&label, "En mouvement"), (&value, duration(v.ride.timer_s).as_str()), 167, m)?;
     row(d, (&label, "Moyenne"), (&value, avg.as_str()), 211, m)?;
     // why the floppy disk of the top bar is red, in place of the note
     if v.sparse {
@@ -743,10 +653,7 @@ fn note_lines<D: DrawTarget<Color = Rgb565>>(
     line: i32,
 ) -> Result<(), D::Error> {
     let last = cy + (text.lines().count() as i32 - 1) * line;
-    debug_assert!(
-        last + s.font.descent as i32 + s.font.cap as i32 / 2 < BOTTOM,
-        "{text:?} runs into the key bar"
-    );
+    debug_assert!(last + s.font.descent as i32 + s.font.cap as i32 / 2 < BOTTOM, "{text:?} runs into the key bar");
     fonts::lines(d, s, text, x, cy, line, Align::Left)
 }
 
@@ -767,43 +674,18 @@ fn bullet<D: DrawTarget<Color = Rgb565>>(
     fonts::lines(d, s, text, x, cy, line, Align::Left)
 }
 
-pub(super) fn confirm_stop<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    v: &View,
-    t: &Theme,
-) -> Result<(), D::Error> {
+pub(super) fn confirm_stop<D: DrawTarget<Color = Rgb565>>(d: &mut D, v: &View, t: &Theme) -> Result<(), D::Error> {
     // the prototype's blue line: confirmed with the blue key
     fill(d, rect(0, TOP + 1, W - 1, TOP + 6), t.sel)?;
-    fonts::text(
-        d,
-        &t.style(&fonts::HEADING),
-        "Terminer la sortie ?",
-        14,
-        63,
-        Align::Left,
-    )?;
+    fonts::text(d, &t.style(&fonts::HEADING), "Terminer la sortie ?", 14, 63, Align::Left)?;
     let saved = Fmt::new(format_args!(
         "Enregistrée : {} km · {}",
         km(v.ride.distance_cm).as_str(),
         duration(v.ride.timer_s).as_str()
     ));
-    bullet(
-        d,
-        &t.style(&fonts::BODY),
-        icon::CHECK,
-        saved.as_str(),
-        96,
-        22,
-    )?;
+    bullet(d, &t.style(&fonts::BODY), icon::CHECK, saved.as_str(), 96, 22)?;
     let resumable = "Reprenable tant qu'elle n'est\npas envoyée";
-    bullet(
-        d,
-        &t.style(&fonts::BODY_BOLD),
-        icon::UNDO,
-        resumable,
-        128,
-        22,
-    )
+    bullet(d, &t.style(&fonts::BODY_BOLD), icon::UNDO, resumable, 128, 22)
 }
 
 /// "0,0 km · 1:12"
@@ -828,7 +710,11 @@ pub(super) fn confirm_discard<D: DrawTarget<Color = Rgb565>>(d: &mut D, v: &View
     bullet(d, &t.style(&fonts::BODY_BOLD), icon::CROSS, "Impossible à reprendre", 150, 22)
 }
 
-pub(super) fn confirm_discard_again<D: DrawTarget<Color = Rgb565>>(d: &mut D, v: &View, t: &Theme) -> Result<(), D::Error> {
+pub(super) fn confirm_discard_again<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    v: &View,
+    t: &Theme,
+) -> Result<(), D::Error> {
     fill(d, rect(0, TOP + 1, W - 1, TOP + 6), t.danger)?;
     fonts::text(d, &t.style(&fonts::HEADING).colored(t.danger), "Vraiment effacer ?", 14, 63, Align::Left)?;
     fonts::text(d, &t.style(&fonts::BODY_BOLD), ride_summary(v).as_str(), 14, 100, Align::Left)?;
@@ -838,9 +724,8 @@ pub(super) fn confirm_discard_again<D: DrawTarget<Color = Rgb565>>(d: &mut D, v:
 }
 
 const WEEKDAYS: [&str; 7] = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
-const MONTHS: [&str; 12] = [
-    "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.",
-];
+const MONTHS: [&str; 12] =
+    ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
 /// "sam. 12 sept."
 fn ride_date(c: &RideCard) -> Fmt {
@@ -857,12 +742,7 @@ fn ride_line(c: &RideCard) -> Fmt {
 }
 
 /// Whether the app has the ride: a ride it does not have is lost once deleted.
-fn sent_bullet<D: DrawTarget<Color = Rgb565>>(
-    d: &mut D,
-    c: &RideCard,
-    cy: i32,
-    t: &Theme,
-) -> Result<(), D::Error> {
+fn sent_bullet<D: DrawTarget<Color = Rgb565>>(d: &mut D, c: &RideCard, cy: i32, t: &Theme) -> Result<(), D::Error> {
     if c.sent {
         bullet(d, &t.style(&fonts::BODY).colored(t.ok), icon::CHECK, "Envoyée à l'appli", cy, 22)
     } else {
@@ -876,7 +756,8 @@ pub(super) fn rides<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: &View,
     let title = if ui.making_room() { "MÉMOIRE PLEINE" } else { "SORTIES ENREGISTRÉES" };
     fonts::text(d, &t.label(&fonts::LABEL), title, MARGIN, 47, Align::Left)?;
     let Some(card) = r.card else {
-        return fonts::text(d, &t.style(&fonts::BODY), "Aucune sortie enregistrée", MARGIN, 90, Align::Left).map(|_| ());
+        return fonts::text(d, &t.style(&fonts::BODY), "Aucune sortie enregistrée", MARGIN, 90, Align::Left)
+            .map(|_| ());
     };
     let pos = Fmt::new(format_args!("{} / {}", ui.ride_item() + 1, r.count));
     fonts::text(d, &t.mute(&fonts::LABEL), pos.as_str(), W - MARGIN, 47, Align::Right)?;
@@ -947,7 +828,12 @@ fn menu_rows<D: DrawTarget<Color = Rgb565>>(
 }
 
 /// The contextual menu of the last ride, still resumable: the rides screen stays seen above it, the ride acted on.
-pub(super) fn ride_menu<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: &View, t: &Theme) -> Result<(), D::Error> {
+pub(super) fn ride_menu<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    ui: &Ui,
+    v: &View,
+    t: &Theme,
+) -> Result<(), D::Error> {
     rides(d, ui, v, t)?;
     let (items, sel) = ui.menu(v);
     const ROW: i32 = 43;
@@ -964,14 +850,7 @@ pub(super) fn saved<D: DrawTarget<Color = Rgb565>>(d: &mut D, v: &View, t: &Them
     } else {
         (Fmt::new(format_args!("{} Sortie enregistrée", icon::CHECK)), t.ok)
     };
-    fonts::text(
-        d,
-        &t.style(&fonts::HEADING).colored(color),
-        title.as_str(),
-        W / 2,
-        58,
-        Align::Center,
-    )?;
+    fonts::text(d, &t.style(&fonts::HEADING).colored(color), title.as_str(), W / 2, 58, Align::Center)?;
     let label = t.label(&fonts::LABEL_SMALL);
     let value = t.style(&fonts::STAT);
     let distance = Fmt::new(format_args!("{} km", km(v.ride.distance_cm).as_str()));
@@ -992,14 +871,7 @@ pub(super) fn saved<D: DrawTarget<Color = Rgb565>>(d: &mut D, v: &View, t: &Them
     let stopped = v.ride.elapsed_s.saturating_sub(v.ride.timer_s) / 60;
     if stopped > 0 {
         let line = Fmt::new(format_args!("{stopped} min à l'arrêt"));
-        fonts::text(
-            d,
-            &t.style(&fonts::SUB),
-            line.as_str(),
-            W / 2,
-            215,
-            Align::Center,
-        )?;
+        fonts::text(d, &t.style(&fonts::SUB), line.as_str(), W / 2, 215, Align::Center)?;
     }
     if v.resumable {
         let note = "Tu peux la reprendre (bas gauche,\nou Menu) tant qu'elle n'est pas envoyée.";
@@ -1010,4 +882,3 @@ pub(super) fn saved<D: DrawTarget<Color = Rgb565>>(d: &mut D, v: &View, t: &Them
     }
     Ok(())
 }
-

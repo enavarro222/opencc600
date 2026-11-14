@@ -33,12 +33,7 @@ impl<const BLOCKS: usize> Default for RamFlash<BLOCKS> {
 impl<const BLOCKS: usize> RamFlash<BLOCKS> {
     /// Erased flash.
     pub fn new() -> Self {
-        Self {
-            data: vec![0xFF; BLOCKS * BLOCK_SIZE],
-            ops: 0,
-            cut_at: None,
-            off: false,
-        }
+        Self { data: vec![0xFF; BLOCKS * BLOCK_SIZE], ops: 0, cut_at: None, off: false }
     }
 
     /// Cuts the power during the `n`-th program or erase from now (n >= 1).

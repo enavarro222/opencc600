@@ -9,9 +9,9 @@ use status::Status;
 use alloc::format;
 use alloc::string::String;
 
-use crate::{Fs, STATUS};
 use crate::nrf::KEY_LOG;
 use crate::ride::{RETRY_WRITE, RideInfo};
+use crate::{Fs, STATUS};
 
 /// Raw sensor log, when asked for (`set trip_log on`): one CSV line per GNSS epoch (or every 2 s if the receiver is
 /// silent), appended every 10 s to `/logs/<unix>.csv`, a new file every [`room::LOG_FILE_BYTES`]. The logs give
@@ -66,10 +66,7 @@ impl TripLog {
     }
 
     /// A new file, with its header, once there is room for it.
-    #[allow(
-        clippy::large_stack_frames,
-        reason = "littlefs file handle on the main stack, once a log file"
-    )]
+    #[allow(clippy::large_stack_frames, reason = "littlefs file handle on the main stack, once a log file")]
     pub(crate) fn new_file(&self, fs: &Fs<'_>) -> Option<littlefs2::path::PathBuf> {
         let t = Instant::now();
         match room::for_log(fs) {
@@ -169,10 +166,7 @@ impl TripLog {
         }
     }
 
-    #[allow(
-        clippy::large_stack_frames,
-        reason = "littlefs file handle and path on the main stack, every 10 s"
-    )]
+    #[allow(clippy::large_stack_frames, reason = "littlefs file handle and path on the main stack, every 10 s")]
     pub(crate) fn flush(&mut self, fs: &Fs<'_>) {
         self.last_flush = Instant::now();
         if self.failed_at.is_some_and(|t| t.elapsed() < RETRY_WRITE) {

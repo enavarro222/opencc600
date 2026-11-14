@@ -32,11 +32,7 @@ pub fn calibration(data: &[u8]) -> Option<Calibration> {
 /// Heart Rate Measurement (0x2A37): the rate in bpm (flags bit 0: 16 bits); `None` if too short, 0 or above 255.
 pub fn heart_rate(data: &[u8]) -> Option<u8> {
     let flags = *data.first()?;
-    let bpm = if flags & 0x01 != 0 {
-        u16::from_le_bytes([*data.get(1)?, *data.get(2)?])
-    } else {
-        *data.get(1)? as u16
-    };
+    let bpm = if flags & 0x01 != 0 { u16::from_le_bytes([*data.get(1)?, *data.get(2)?]) } else { *data.get(1)? as u16 };
     u8::try_from(bpm).ok().filter(|&b| b > 0)
 }
 
@@ -57,16 +53,8 @@ pub struct Csc {
 pub fn csc(data: &[u8]) -> Option<Csc> {
     let mut r = Reader(data);
     let flags = r.u8()?;
-    let wheel = if flags & 0x01 != 0 {
-        Some(RevEvent { revs: r.u32()?, time: r.u16()? })
-    } else {
-        None
-    };
-    let crank = if flags & 0x02 != 0 {
-        Some(RevEvent { revs: r.u16()? as u32, time: r.u16()? })
-    } else {
-        None
-    };
+    let wheel = if flags & 0x01 != 0 { Some(RevEvent { revs: r.u32()?, time: r.u16()? }) } else { None };
+    let crank = if flags & 0x02 != 0 { Some(RevEvent { revs: r.u16()? as u32, time: r.u16()? }) } else { None };
     Some(Csc { wheel, crank })
 }
 
@@ -93,11 +81,7 @@ pub fn power(data: &[u8]) -> Option<Power> {
     if flags & 0x0010 != 0 {
         r.skip(6)?;
     }
-    let crank = if flags & 0x0020 != 0 {
-        Some(RevEvent { revs: r.u16()? as u32, time: r.u16()? })
-    } else {
-        None
-    };
+    let crank = if flags & 0x0020 != 0 { Some(RevEvent { revs: r.u16()? as u32, time: r.u16()? }) } else { None };
     Some(Power { watts: watts.max(0) as u16, crank })
 }
 

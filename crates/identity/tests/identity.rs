@@ -56,14 +56,7 @@ impl Nvs {
     }
 
     fn namespace(&mut self, page: usize, index: usize) -> &mut Self {
-        self.entry(
-            page,
-            index,
-            [0, 0x01, 1, 0xFF],
-            b"nvsstorage",
-            [1, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
-            &[],
-        )
+        self.entry(page, index, [0, 0x01, 1, 0xFF], b"nvsstorage", [1, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF], &[])
     }
 
     /// The data chunk at `index`, its index entry two entries further.
@@ -101,9 +94,7 @@ const FULL: u32 = 0xFFFF_FFFC;
 #[test]
 fn a_cc700_from_its_factory_blob() {
     let mut nvs = Nvs::new();
-    nvs.page(0, FULL)
-        .namespace(0, 0)
-        .blob(0, 104, 0, &blob(389, b"CC700"));
+    nvs.page(0, FULL).namespace(0, 0).blob(0, 104, 0, &blob(389, b"CC700"));
     nvs.page(1, ACTIVE);
     assert_eq!(Model::from_nvs(&nvs.0), Model::Cc700);
 }
@@ -111,9 +102,7 @@ fn a_cc700_from_its_factory_blob() {
 #[test]
 fn a_cc600_from_its_factory_blob() {
     let mut nvs = Nvs::new();
-    nvs.page(0, FULL)
-        .namespace(0, 0)
-        .blob(0, 104, 0, &blob(345, b"CC600"));
+    nvs.page(0, FULL).namespace(0, 0).blob(0, 104, 0, &blob(345, b"CC600"));
     assert_eq!(Model::from_nvs(&nvs.0), Model::Cc600);
 }
 
@@ -121,19 +110,13 @@ fn a_cc600_from_its_factory_blob() {
 fn the_current_copy_when_the_blob_was_rewritten() {
     // as on the CC600: the first copy erased, the new one (other chunk version) on the next page
     let mut nvs = Nvs::new();
-    nvs.page(0, FULL)
-        .namespace(0, 0)
-        .blob(0, 104, 0, &blob(345, b"CC600"));
+    nvs.page(0, FULL).namespace(0, 0).blob(0, 104, 0, &blob(345, b"CC600"));
     nvs.erase(0, 104).erase(0, 105).erase(0, 106);
     nvs.page(1, ACTIVE).blob(1, 89, 128, &blob(389, b"CC700"));
     assert_eq!(Model::from_nvs(&nvs.0), Model::Cc700);
     // the index points at its chunk version: a stale chunk left written does not count
     let mut stale = Nvs::new();
-    stale
-        .page(0, FULL)
-        .namespace(0, 0)
-        .blob(0, 104, 0, &blob(389, b"CC700"))
-        .erase(0, 106);
+    stale.page(0, FULL).namespace(0, 0).blob(0, 104, 0, &blob(389, b"CC700")).erase(0, 106);
     stale.page(1, ACTIVE).blob(1, 89, 128, &blob(345, b"CC600"));
     assert_eq!(Model::from_nvs(&stale.0), Model::Cc600);
 }
@@ -145,9 +128,7 @@ fn a_cc600_without_factory_data() {
     assert_eq!(Model::from_nvs(&[]), Model::Cc600);
     // a page not in use (being freed) is not read
     let mut nvs = Nvs::new();
-    nvs.page(0, 0xFFFF_FFF8)
-        .namespace(0, 0)
-        .blob(0, 104, 0, &blob(389, b"CC700"));
+    nvs.page(0, 0xFFFF_FFF8).namespace(0, 0).blob(0, 104, 0, &blob(389, b"CC700"));
     assert_eq!(Model::from_nvs(&nvs.0), Model::Cc600);
 }
 
@@ -155,9 +136,6 @@ fn a_cc600_without_factory_data() {
 fn name_and_address_from_the_mac() {
     let mac = [0x7c, 0x4f, 0xad, 0x84, 0xae, 0xa8];
     assert_eq!(Name::new(Model::Cc700, mac).as_str(), "OpenCC700 AEA8");
-    assert_eq!(
-        Name::new(Model::Cc600, [0, 0, 0, 0, 0x0b, 0xc4]).as_str(),
-        "OpenCC600 0BC4"
-    );
+    assert_eq!(Name::new(Model::Cc600, [0, 0, 0, 0, 0x0b, 0xc4]).as_str(), "OpenCC600 0BC4");
     assert_eq!(ble_address(mac), [0xa8, 0xae, 0x84, 0xad, 0x4f, 0xfc]);
 }

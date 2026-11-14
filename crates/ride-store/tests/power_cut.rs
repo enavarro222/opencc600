@@ -83,9 +83,7 @@ fn check(fs: &Filesystem<'_, Flash>, acked: &Acked, cut: u32) {
         unfinished.insert(id, len);
     })
     .unwrap();
-    let ctx = format!(
-        "cut at op {cut}, acked {acked:?}, finished {finished:?}, unfinished {unfinished:?}"
-    );
+    let ctx = format!("cut at op {cut}, acked {acked:?}, finished {finished:?}, unfinished {unfinished:?}");
 
     for id in [1, 2] {
         let data = ride_data(id);
@@ -96,37 +94,20 @@ fn check(fs: &Filesystem<'_, Flash>, acked: &Acked, cut: u32) {
             (None, None) => {
                 // gone: only if its creation was not acknowledged yet, or its removal was done or in flight
                 let removing = acked.doing == Some(("remove", id));
-                assert!(
-                    !acked.started.contains_key(&id) || removed || removing,
-                    "ride {id} lost: {ctx}"
-                );
+                assert!(!acked.started.contains_key(&id) || removed || removing, "ride {id} lost: {ctx}");
             }
             (Some(&len), None) => {
                 assert!(!removed, "removed ride {id} came back: {ctx}");
-                assert!(
-                    is_finished || acked.doing == Some(("finish", id)),
-                    "ride {id} finished early: {ctx}"
-                );
+                assert!(is_finished || acked.doing == Some(("finish", id)), "ride {id} finished early: {ctx}");
                 assert_eq!(len, data.len(), "finished ride {id} truncated: {ctx}");
-                assert_eq!(
-                    content(fs, id, true, len),
-                    data,
-                    "finished ride {id} corrupted: {ctx}"
-                );
+                assert_eq!(content(fs, id, true, len), data, "finished ride {id} corrupted: {ctx}");
             }
             (None, Some(&len)) => {
                 assert!(!is_finished, "finished ride {id} back to unfinished: {ctx}");
                 let acked_len = acked.started.get(&id).copied().unwrap_or(0);
                 // an append is atomic: either it made it entirely, or not at all
-                assert!(
-                    len == acked_len || len == acked_len + CHUNK,
-                    "ride {id} has {len} bytes: {ctx}"
-                );
-                assert_eq!(
-                    content(fs, id, false, len),
-                    data[..len],
-                    "ride {id} corrupted: {ctx}"
-                );
+                assert!(len == acked_len || len == acked_len + CHUNK, "ride {id} has {len} bytes: {ctx}");
+                assert_eq!(content(fs, id, false, len), data[..len], "ride {id} corrupted: {ctx}");
             }
         }
     }
@@ -151,16 +132,12 @@ fn a_ride_is_never_lost() {
             assert!(!flash.is_off());
             break;
         }
-        assert!(
-            flash.is_off(),
-            "cut {cut}: scenario failed without a power cut"
-        );
+        assert!(flash.is_off(), "cut {cut}: scenario failed without a power cut");
 
         flash.power_on();
         let mut alloc = Allocation::new();
-        let fs = Filesystem::mount(&mut alloc, &mut flash).unwrap_or_else(|e| {
-            panic!("cut at op {cut}: mount failed after power cut: {e:?}, acked {acked:?}")
-        });
+        let fs = Filesystem::mount(&mut alloc, &mut flash)
+            .unwrap_or_else(|e| panic!("cut at op {cut}: mount failed after power cut: {e:?}, acked {acked:?}"));
         check(&fs, &acked, cut);
 
         // the store keeps working: close what was interrupted, record a new ride
@@ -174,10 +151,7 @@ fn a_ride_is_never_lost() {
         ride_store::finish(&fs, 3).unwrap();
         cut += 1;
     }
-    println!(
-        "scenario: {} flash operations, a power cut tested at each",
-        cut - 1
-    );
+    println!("scenario: {} flash operations, a power cut tested at each", cut - 1);
     assert!(cut > 100, "suspiciously few operations: {cut}");
 }
 

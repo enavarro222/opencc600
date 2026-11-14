@@ -1,8 +1,8 @@
 //! ANT+ sensors through a radio that only opens channels and hands the data pages over (the nRF of the CC600,
 //! c606-oss `main/ant.c`): the pages decoded, and [`Ant`], what to ask the radio and the values now.
 
-use crate::{Calibration, Revs};
 use crate::ble::{Csc, RevEvent};
+use crate::{Calibration, Revs};
 
 /// ANT+ device types.
 pub const POWER: u8 = 11;
@@ -437,8 +437,7 @@ impl Ant {
         Values {
             heart_rate: fresh(hr.heart_rate, now_ms),
             // the power meter's, else the speed / cadence sensor's
-            cadence_rpm: fresh(pm.power_cadence, now_ms)
-                .or(fresh(sc.cadence, now_ms).map(|c| c.min(254) as u8)),
+            cadence_rpm: fresh(pm.power_cadence, now_ms).or(fresh(sc.cadence, now_ms).map(|c| c.min(254) as u8)),
             speed_mm_s: fresh(sc.speed_mm_s, now_ms),
             power_w: fresh(pm.power, now_ms),
         }
@@ -459,12 +458,8 @@ impl Ant {
             None => match self.found.iter().position(Option::is_none) {
                 Some(i) => i,
                 None => {
-                    let (i, weakest) = self
-                        .found
-                        .iter()
-                        .enumerate()
-                        .min_by_key(|(_, f)| f.map_or(i8::MIN, |f| f.rssi_dbm))
-                        .unwrap();
+                    let (i, weakest) =
+                        self.found.iter().enumerate().min_by_key(|(_, f)| f.map_or(i8::MIN, |f| f.rssi_dbm)).unwrap();
                     if weakest.is_some_and(|w| w.rssi_dbm >= rssi_dbm) {
                         return;
                     }

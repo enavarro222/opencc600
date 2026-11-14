@@ -14,10 +14,7 @@ fn a_sequence_number_is_split_off() {
 #[test]
 fn keys() {
     assert_eq!(parse("key 2 click"), Some(Command::Key(2, &[KeyAction::Click])));
-    assert_eq!(
-        parse("key 0 long"),
-        Some(Command::Key(0, &[KeyAction::LongPress, KeyAction::LongRelease]))
-    );
+    assert_eq!(parse("key 0 long"), Some(Command::Key(0, &[KeyAction::LongPress, KeyAction::LongRelease])));
     assert_eq!(parse("key 3 click"), None);
     assert_eq!(parse("key 1 double"), None);
 }

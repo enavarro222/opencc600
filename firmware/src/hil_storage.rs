@@ -22,12 +22,7 @@ fn pattern(id: u32, i: usize) -> u8 {
 }
 
 /// Offset of the first byte of ride `id` that differs from the pattern, if any.
-fn first_bad<S: Storage>(
-    fs: &Filesystem<'_, S>,
-    id: u32,
-    finished: bool,
-    len: usize,
-) -> Result<Option<usize>> {
+fn first_bad<S: Storage>(fs: &Filesystem<'_, S>, id: u32, finished: bool, len: usize) -> Result<Option<usize>> {
     let mut buf = [0u8; CHUNK];
     let mut off = 0;
     while off < len {
@@ -62,11 +57,7 @@ pub fn recover<S: Storage>(fs: &Filesystem<'_, S>) -> Result<u32> {
         ride_store::remove(fs, id)?;
     }
     let next = finished.last().map_or(1, |&(id, _)| id + 1);
-    info!(
-        "hil: boot, {} recovered, {} finished, next ride {next}",
-        unfinished.len(),
-        finished.len()
-    );
+    info!("hil: boot, {} recovered, {} finished, next ride {next}", unfinished.len(), finished.len());
     Ok(next)
 }
 

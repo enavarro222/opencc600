@@ -34,10 +34,7 @@ fn threshold_missing_speed_settings_and_manual_pause() {
     r.auto_pause(&fs, T0 + 6, Some(0), Some(15)).unwrap();
     assert!(r.auto_paused());
     r.auto_pause(&fs, T0 + 7, None, None).unwrap();
-    assert!(
-        r.summary().running(),
-        "disabling auto-pause releases it even without a speed"
-    );
+    assert!(r.summary().running(), "disabling auto-pause releases it even without a speed");
     r.auto_pause(&fs, T0 + 8, Some(0), None).unwrap();
     assert!(r.summary().running());
     r.auto_pause(&fs, T0 + 9, Some(0), Some(15)).unwrap();
@@ -45,10 +42,7 @@ fn threshold_missing_speed_settings_and_manual_pause() {
     assert!(!r.active() && !r.auto_paused());
     r.auto_pause(&fs, T0 + 11, Some(8000), Some(15)).unwrap();
     r.auto_pause(&fs, T0 + 12, Some(8000), None).unwrap();
-    assert!(
-        !r.active(),
-        "neither speed nor disabling auto-pause releases a manual pause"
-    );
+    assert!(!r.active(), "neither speed nor disabling auto-pause releases a manual pause");
     r.resume(&fs, T0 + 13).unwrap();
     assert!(r.active() && r.summary().running());
 }
@@ -63,11 +57,7 @@ fn moving_and_elapsed_times_survive_reopen() {
     let mut odo = Odometer::default();
     // 10 seconds moving, 10 stopped, then another 10 moving. Stop during the second automatic pause.
     for i in 0..=30 {
-        let speed = if (10..20).contains(&i) || i == 30 {
-            0
-        } else {
-            8000
-        };
+        let speed = if (10..20).contains(&i) || i == 30 { 0 } else { 8000 };
         r.auto_pause(&fs, T0 + i, Some(speed), Some(15)).unwrap();
         let distance_cm = odo.update(T0 + i, Some(speed), r.summary().running());
         r.record(
@@ -100,17 +90,8 @@ fn moving_and_elapsed_times_survive_reopen() {
     let mut file = vec![0; size];
     ride_store::read(&fs, ID, true, &mut file).unwrap();
     let messages = fitparser::from_bytes(&file).unwrap();
-    let session = messages
-        .iter()
-        .find(|m| m.kind() == MesgNum::Session)
-        .unwrap();
-    let number = |name: &str| match session
-        .fields()
-        .iter()
-        .find(|f| f.name() == name)
-        .unwrap()
-        .value()
-    {
+    let session = messages.iter().find(|m| m.kind() == MesgNum::Session).unwrap();
+    let number = |name: &str| match session.fields().iter().find(|f| f.name() == name).unwrap().value() {
         Value::Float64(v) => *v,
         other => panic!("{name}: {other:?}"),
     };
@@ -135,15 +116,7 @@ fn saving_during_auto_pause_keeps_total_time_and_moving_average() {
     let mut alloc = Allocation::new();
     let fs = Filesystem::mount(&mut alloc, &mut flash).unwrap();
     let mut r = Recorder::start(&fs, ID, T0, 42).unwrap();
-    r.record(
-        &fs,
-        &Record {
-            timestamp: T0 + 9,
-            distance_cm: Some(10_000),
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    r.record(&fs, &Record { timestamp: T0 + 9, distance_cm: Some(10_000), ..Default::default() }).unwrap();
     r.auto_pause(&fs, T0 + 10, Some(0), Some(15)).unwrap();
     assert!(r.auto_paused());
     let totals = r.stop(&fs, T0 + 40, 0).unwrap();

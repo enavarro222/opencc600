@@ -38,10 +38,7 @@ pub(crate) enum GnssRequest {
 pub(crate) static GNSS_REQUESTS: Channel<CriticalSectionRawMutex, GnssRequest, 4> = Channel::new();
 
 #[embassy_executor::task]
-#[allow(
-    clippy::large_stack_frames,
-    reason = "task future: line buffer + fix, statically allocated by embassy"
-)]
+#[allow(clippy::large_stack_frames, reason = "task future: line buffer + fix, statically allocated by embassy")]
 pub(crate) async fn gnss_task(mut uart: GnssUart) {
     let mut reader = gnss::LineReader::new();
     let mut fix = gnss::Fix::default();
@@ -110,10 +107,7 @@ pub(crate) async fn gnss_task(mut uart: GnssUart) {
                 }
             })
         });
-        if n > 0
-            && setup_needed
-            && last_setup.is_none_or(|at| at.elapsed() >= Duration::from_secs(10))
-        {
+        if n > 0 && setup_needed && last_setup.is_none_or(|at| at.elapsed() >= Duration::from_secs(10)) {
             info!("gnss: sending the output setup");
             for body in gnss::OUTPUT_SETUP {
                 send_pair(&mut uart, body);
@@ -217,11 +211,7 @@ pub(crate) async fn gnss_task(mut uart: GnssUart) {
                 fix.quality,
                 fix.sats_used,
                 fix.sats_in_view,
-                if silence.silent_ms(Instant::now().as_millis()) >= gnss::Silence::AFTER_MS {
-                    " SILENT"
-                } else {
-                    ""
-                }
+                if silence.silent_ms(Instant::now().as_millis()) >= gnss::Silence::AFTER_MS { " SILENT" } else { "" }
             );
         }
         Timer::after(Duration::from_millis(50)).await;
@@ -267,9 +257,7 @@ pub(crate) async fn sync_rtc(fix: &gnss::Fix, last_set: &mut Option<Instant>) {
         return;
     }
     info!("rtc: {rtc:?} -> {gnss:?} (GNSS)");
-    NRF_COMMANDS
-        .send(command::set_rtc(&gnss, gnss.weekday()))
-        .await;
+    NRF_COMMANDS.send(command::set_rtc(&gnss, gnss.weekday())).await;
     *last_set = Some(Instant::now());
 }
 
