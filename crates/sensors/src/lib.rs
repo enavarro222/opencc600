@@ -147,3 +147,55 @@ impl Avg3s {
         (n > 0).then(|| ((sum + n / 2) / n) as u16)
     }
 }
+
+/// The state of a sensor's battery (the ANT+ battery status; a BLE level gives it from its percent).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BatteryStatus {
+    New,
+    Good,
+    Ok,
+    Low,
+    Critical,
+}
+
+/// A sensor's battery: its level when the sensor gives one (BLE always, ANT+ heart rate straps sometimes), and
+/// its state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Battery {
+    pub percent: Option<u8>,
+    pub status: BatteryStatus,
+}
+
+impl Battery {
+    /// At or under this, low.
+    pub const LOW_PERCENT: u8 = 15;
+    pub const CRITICAL_PERCENT: u8 = 5;
+    /// A level that moved this much is written down again.
+    const WRITE_STEP: u8 = 10;
+
+    /// A BLE level, its status from it.
+    pub fn from_percent(percent: u8) -> Self {
+        let status = match percent {
+            p if p <= Self::CRITICAL_PERCENT => BatteryStatus::Critical,
+            p if p <= Self::LOW_PERCENT => BatteryStatus::Low,
+            _ => BatteryStatus::Good,
+        };
+        Self { percent: Some(percent), status }
+    }
+
+    /// To change soon: low or critical.
+    pub fn low(&self) -> bool {
+        matches!(self.status, BatteryStatus::Low | BatteryStatus::Critical)
+    }
+
+    /// To write down in the ride (FIT `device_info`) after `last`: the first one, a new status, or a level that
+    /// moved [`Self::WRITE_STEP`] points.
+    pub fn worth_writing(&self, last: Option<Battery>) -> bool {
+        let Some(last) = last else { return true };
+        let moved = match (self.percent, last.percent) {
+            (Some(a), Some(b)) => a.abs_diff(b) >= Self::WRITE_STEP,
+            (a, b) => a.is_some() != b.is_some(),
+        };
+        self.status != last.status || moved
+    }
+}

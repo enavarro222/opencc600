@@ -289,6 +289,7 @@ async fn slot(
                     warn!("ble: {:?}: {e:?}", t.address.addr);
                 }
                 LINKED.lock(|l| l.borrow_mut().retain(|(s, _)| *s != sensor));
+                set_battery(sensor, None);
                 info!("ble: disconnected {:?}", t.address.addr);
                 seen = Instant::now();
             }
@@ -381,6 +382,7 @@ enum Kind {
     HeartRate,
     SpeedCadence,
     Power,
+    Battery,
 }
 
 /// Subscribes to the measurements the device is paired for and decodes them until the connection drops.
@@ -421,7 +423,7 @@ async fn serve(
                 });
             }
         }
-        let mut handles: Vec<(u16, Kind), 3> = Vec::new();
+        let mut handles: Vec<(u16, Kind), 4> = Vec::new();
         // the power meter's control point, for its calibration (answers by indications)
         let mut control: Option<Characteristic<[u8; 1]>> = None;
         for (wanted, service, measurement, kind) in [
@@ -451,6 +453,23 @@ async fn serve(
             {
                 info!("ble: power control point");
                 control = Some(cp);
+            }
+        }
+        // its battery (Battery Service): read now, then notified when it changes if it does (not all of them)
+        if let Ok(services) = client.services_by_uuid(&Uuid::new_short(gatt::BATTERY)).await
+            && let Some(s) = services.first()
+        {
+            let mut buf = [0; 1];
+            if let Ok(n) = client.read_characteristic_by_uuid(s, &Uuid::new_short(gatt::BATTERY_LEVEL), &mut buf).await {
+                let battery = gatt::battery_level(&buf[..n]);
+                info!("ble: {:?} battery {battery:?}", t.address.addr);
+                set_battery(sensor, battery);
+            }
+            if let Ok(c) = client.characteristic_by_uuid::<[u8; 1]>(s, &Uuid::new_short(gatt::BATTERY_LEVEL)).await
+                && let Ok(listener) = client.subscribe(&c, false).await
+            {
+                drop(listener);
+                let _ = handles.push((c.handle, Kind::Battery));
             }
         }
         let _can_calibrate = control.is_some().then(CanCalibrate::start);
@@ -525,6 +544,13 @@ async fn serve(
                         }
                     }
                     reading(|r| r.power = Some((m.watts, now)));
+                }
+                Kind::Battery => {
+                    let battery = gatt::battery_level(data);
+                    info!("ble: {:?} battery {battery:?}", t.address.addr);
+                    if battery.is_some() {
+                        set_battery(sensor, battery);
+                    }
                 }
             }
         }
@@ -626,6 +652,25 @@ static LINKED: BlockingMutex<CriticalSectionRawMutex, RefCell<Vec<(Sensor, Name)
 
 pub fn connected(sensor: &Sensor) -> bool {
     LINKED.lock(|l| l.borrow().iter().any(|(s, _)| s == sensor))
+}
+
+/// The batteries of the devices connected now, when they said it (Battery Service).
+static BATTERIES: BlockingMutex<CriticalSectionRawMutex, RefCell<Vec<(Sensor, sensors::Battery), CONNECTIONS_MAX>>> =
+    BlockingMutex::new(RefCell::new(Vec::new()));
+
+/// A connected device's battery, if it gave it.
+pub fn battery_of(sensor: &Sensor) -> Option<sensors::Battery> {
+    BATTERIES.lock(|b| b.borrow().iter().find(|(s, _)| s == sensor).map(|(_, b)| *b))
+}
+
+fn set_battery(sensor: Sensor, battery: Option<sensors::Battery>) {
+    BATTERIES.lock(|b| {
+        let mut b = b.borrow_mut();
+        b.retain(|(s, _)| *s != sensor);
+        if let Some(battery) = battery {
+            let _ = b.push((sensor, battery));
+        }
+    });
 }
 
 fn name(raw: &[u8]) -> Name {

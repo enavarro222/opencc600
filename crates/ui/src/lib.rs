@@ -412,11 +412,20 @@ pub enum Link {
     Connected,
 }
 
-/// A role's sensor: its link and what names it (its advertised name, else the end of its address).
+/// A role's sensor: its link, what names it (its advertised name, else the end of its address) and its battery.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SensorRow {
     pub link: Link,
     pub name: Option<Line>,
+    /// While it is connected, when the sensor says it.
+    pub battery: Option<Battery>,
+}
+
+/// A sensor's battery: its level when the sensor gives one (BLE, some ANT+ straps), whether to change it soon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Battery {
+    pub percent: Option<u8>,
+    pub low: bool,
 }
 
 /// A sensor found by a scan.
@@ -520,6 +529,10 @@ pub const CHARGE_CYCLE_MS: u64 = 1_200;
 pub const AUTO_OFF: &str = "Extinction automatique";
 /// The banner telling the long press to the map, once a ride with a route rolls.
 pub const MAP_TOLD: &str = "Carte 50 m";
+
+/// A connected sensor's battery is low: told once, and again at the start of each ride, for [`BATTERY_ALERT_MS`].
+pub const SENSOR_BATTERY: &str = "Batterie capteur faible";
+pub const BATTERY_ALERT_MS: u64 = 10_000;
 
 /// The off-route banner's line alternates between the distance and how to set the route aside.
 pub const OFF_ROUTE_HINT_MS: u64 = 4_000;
@@ -851,6 +864,10 @@ pub struct Ui {
     had_fix: bool,
     /// The long press to the map was told during this ride ([`MAP_TOLD`]).
     map_told: bool,
+    /// The low sensor batteries told since the start of the ride (or the power on), by role; the one told now and
+    /// since when ([`SENSOR_BATTERY`]).
+    battery_told: [bool; 3],
+    battery_alert: Option<(usize, u64)>,
     fix: bool,
     off_route: Option<OffRoute>,
     /// The entry of the rides screen, and whether it was opened because a ride could not start.
@@ -896,6 +913,8 @@ impl Ui {
             hr_zone: Held::new(),
             had_fix: false,
             map_told: false,
+            battery_told: [false; 3],
+            battery_alert: None,
             fix: false,
             off_route: None,
             ride_item: 0,
@@ -1352,6 +1371,35 @@ impl Ui {
         self.page = 0;
         self.had_fix = false;
         self.map_told = false;
+        self.battery_told = [false; 3];
+    }
+
+    /// A connected sensor's low battery, told for [`BATTERY_ALERT_MS`] once each (an attention before goes first).
+    fn sensor_battery(&mut self, view: &View, now_ms: u64) -> Option<(&'static str, Line)> {
+        let told = |role: usize| {
+            let r = view.sensors.roles[role];
+            let label = Role::ALL[role].label();
+            Some(match r.battery?.percent {
+                Some(p) => Line::new(format_args!("{label} : {p} %")),
+                None => Line::new(format_args!("{label} : à changer")),
+            })
+        };
+        if let Some((role, since)) = self.battery_alert {
+            if now_ms.saturating_sub(since) < BATTERY_ALERT_MS {
+                return told(role).map(|l| (SENSOR_BATTERY, l));
+            }
+            self.battery_alert = None;
+        }
+        if matches!(self.screen, Screen::Charging | Screen::Splash) {
+            return None;
+        }
+        let role = (0..self.battery_told.len()).find(|&i| {
+            let r = view.sensors.roles[i];
+            !self.battery_told[i] && r.link == Link::Connected && r.battery.is_some_and(|b| b.low)
+        })?;
+        self.battery_told[role] = true;
+        self.battery_alert = Some((role, now_ms));
+        told(role).map(|l| (SENSOR_BATTERY, l))
     }
 
     /// The map's place among the ride pages (a route loaded).
@@ -1463,6 +1511,10 @@ impl Ui {
                 Some(("Pause automatique", Line::new(format_args!("Reprise dès que tu roules"))))
             }
             _ => None,
+        };
+        let attention = match attention {
+            Some(a) => Some(a),
+            None => self.sensor_battery(view, now_ms),
         };
         match (attention, self.banner) {
             (Some((title, detail)), Some(b)) if b.title == title => {
@@ -2156,6 +2208,42 @@ mod tests {
     }
 
     #[test]
+    fn a_low_sensor_battery_is_told_once_then_at_each_ride() {
+        let battery = |percent, low| Some(Battery { percent, low });
+        let row = |link, battery| SensorRow { link, name: None, battery };
+        let mut v = view();
+        v.sensors.roles[0] = row(Link::Connected, battery(Some(12), true));
+        v.sensors.roles[1] = row(Link::Connected, battery(Some(80), false));
+        v.sensors.roles[2] = row(Link::Searching, battery(None, true));
+        let mut ui = Ui::new();
+        ui.tick(0, None, &v);
+        let b = ui.banner().unwrap();
+        assert_eq!((b.kind, b.title, b.detail.as_str()), (BannerKind::Attention, SENSOR_BATTERY, "Cardio : 12 %"));
+        // for a while, then not again
+        ui.tick(BATTERY_ALERT_MS - 1, None, &v);
+        assert_eq!(ui.banner().map(|b| b.title), Some(SENSOR_BATTERY));
+        ui.tick(BATTERY_ALERT_MS, None, &v);
+        assert!(ui.banner().is_none());
+        ui.tick(2 * BATTERY_ALERT_MS, None, &v);
+        assert!(ui.banner().is_none(), "the power meter is not connected");
+        // the power meter connects, its state only: told
+        v.sensors.roles[2].link = Link::Connected;
+        let t = 3 * BATTERY_ALERT_MS;
+        ui.tick(t, None, &v);
+        assert_eq!(ui.banner().map(|b| (b.title, b.detail.as_str())), Some((SENSOR_BATTERY, "Puissance : à changer")));
+        ui.tick(t + BATTERY_ALERT_MS, None, &v);
+        ui.tick(t + 2 * BATTERY_ALERT_MS, None, &v);
+        assert!(ui.banner().is_none());
+        // a ride starts: told again, the heart rate first
+        let mut fixed = view();
+        fixed.sensors = v.sensors;
+        ui.key(Key::BottomRight, Click, t, &fixed);
+        let t = t + 10 * BATTERY_ALERT_MS;
+        ui.tick(t, Some(true), &fixed);
+        assert_eq!(ui.banner().map(|b| (b.title, b.detail.as_str())), Some((SENSOR_BATTERY, "Cardio : 12 %")));
+    }
+
+    #[test]
     fn moving_or_a_key_restarts_the_delay() {
         let mut ui = Ui::new();
         ui.set_auto_off_min(10);
@@ -2585,7 +2673,7 @@ mod tests {
 
     #[test]
     fn the_effort_page_follows_the_sensors_connected() {
-        let row = |link| SensorRow { link, name: None };
+        let row = |link| SensorRow { link, name: None, battery: None };
         // heart rate, speed / cadence, power
         let s = |hr, power| Sensors {
             roles: [row(hr), row(Link::Unpaired), row(power), row(Link::Unpaired)],

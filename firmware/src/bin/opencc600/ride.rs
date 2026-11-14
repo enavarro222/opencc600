@@ -13,7 +13,7 @@ use alloc::vec::Vec;
 use crate::config::{settings, utc_offset};
 use crate::{Fs, serial};
 use crate::nrf::{SOUND_BEEP, sound};
-use crate::pairing::sensor_values;
+use crate::pairing::{role_sensors, sensor_battery, sensor_values};
 
 /// What the screen shows of the ride.
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -67,6 +67,8 @@ pub(crate) struct Ride {
     /// When the room left was read last (`None`: at the next sample): below [`room::SPARSE_BYTES`] the ride records
     /// a point every [`recorder::SPARSE_INTERVAL_S`], to its end.
     room_read: Option<Instant>,
+    /// The sensors' batteries written in the ride (FIT `device_info`), by role: again when they change.
+    batteries: [Option<sensors::Battery>; 3],
 }
 
 /// Room for the rides: free, and what the logs take (they give way).
@@ -157,6 +159,7 @@ impl Ride {
                     history: ui::history::History::new(),
                     failure: None,
                     room_read: None,
+                    batteries: [None; 3],
                 }))
             }
             Err(e) => {
@@ -189,6 +192,7 @@ impl Ride {
                     history: ui::history::History::new(),
                     failure: None,
                     room_read: None,
+                    batteries: [None; 3],
                     recorder,
                 }))
             }
@@ -350,10 +354,47 @@ impl Ride {
         if !failing {
             let res = self.recorder.record(fs, &record);
             self.wrote(fs, res);
+            self.write_batteries(fs, timestamp);
         }
         if let (true, Some(alt)) = (self.recorder.summary().running(), record.altitude_dm) {
             self.history.push(distance_cm, alt);
             self.history.push_time(self.recorder.summary().totals().timer_ms / 1000, alt);
+        }
+    }
+
+    /// The sensors' batteries, when first known and when they change.
+    fn write_batteries(&mut self, fs: &Fs<'_>, timestamp: u32) {
+        for (role, sensor) in role_sensors(&settings()).into_iter().enumerate() {
+            let Some(b) = sensor_battery(&sensor) else { continue };
+            if !b.worth_writing(self.batteries[role]) {
+                continue;
+            }
+            let source = match sensor {
+                settings::Sensor::Ant { device_type, number, transmission } => {
+                    fit::Source::AntPlus { device_type, number, transmission }
+                }
+                _ => fit::Source::Ble {
+                    device_type: [fit::Source::BLE_HEART_RATE, fit::Source::BLE_SPEED_CADENCE, fit::Source::BLE_POWER][role],
+                },
+            };
+            let battery_status = match b.status {
+                sensors::BatteryStatus::New => 1,
+                sensors::BatteryStatus::Good => 2,
+                sensors::BatteryStatus::Ok => 3,
+                sensors::BatteryStatus::Low => 4,
+                sensors::BatteryStatus::Critical => 5,
+            };
+            let d = fit::DeviceInfo {
+                timestamp,
+                device_index: role as u8 + 1,
+                source,
+                battery_status,
+                battery_level: b.percent,
+            };
+            info!("ride: sensor {role} battery {b:?}");
+            let res = self.recorder.device(fs, &d);
+            self.wrote(fs, res);
+            self.batteries[role] = Some(b);
         }
     }
 

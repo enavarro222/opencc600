@@ -148,7 +148,7 @@ pub(super) fn top_bar<D: DrawTarget<Color = Rgb565>>(
     hline(d, TOP, t)
 }
 
-const BATTERY_W: i32 = 18;
+pub(super) const BATTERY_W: i32 = 18;
 const FLOPPY_W: i32 = 14;
 const RUNE_W: i32 = 8;
 
@@ -197,7 +197,7 @@ fn rune<D: DrawTarget<Color = Rgb565>>(d: &mut D, right: i32, cy: i32, c: Rgb565
 }
 
 /// Battery outline with its level, right edge at `right`, centred on `cy`.
-fn battery<D: DrawTarget<Color = Rgb565>>(
+pub(super) fn battery<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     right: i32,
     cy: i32,

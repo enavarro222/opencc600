@@ -177,7 +177,8 @@ Done:
 - The screens and keys of `crates/ui`, after the prototype.
 - Routes from Musette (BLE) or USB, the map page, the climbs, the free ride.
 - Settings in flash (`settings-cc600`), changed from Musette.
-- BLE sensors (heart rate, speed / cadence, power and its calibration).
+- BLE sensors (heart rate, speed / cadence, power and its calibration), their batteries shown, a low one told
+  and written in the ride.
 - Rides listed, sent to Musette and acknowledged.
 - Automatic power off when still, during a ride or left on after it; a full storage handled.
 

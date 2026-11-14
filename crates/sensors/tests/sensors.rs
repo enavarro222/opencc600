@@ -169,3 +169,30 @@ fn the_speed_shown_falls_to_zero_and_goes_without_a_value() {
     s.push(None, 6_000);
     assert_eq!(s.get(6_600, 416), None);
 }
+
+#[test]
+fn battery_level_of_a_ble_sensor() {
+    use sensors::{Battery, BatteryStatus};
+    // Battery Level (0x2A19): a percentage
+    assert_eq!(ble::battery_level(&[87]), Some(Battery::from_percent(87)));
+    assert_eq!(ble::battery_level(&[101]), None);
+    assert_eq!(ble::battery_level(&[]), None);
+    // low at 15 % and under, critical at 5 %
+    assert_eq!(Battery::from_percent(16).status, BatteryStatus::Good);
+    assert_eq!(Battery::from_percent(15).status, BatteryStatus::Low);
+    assert_eq!(Battery::from_percent(5).status, BatteryStatus::Critical);
+    assert!(Battery::from_percent(15).low() && Battery::from_percent(5).low() && !Battery::from_percent(16).low());
+}
+
+#[test]
+fn a_battery_is_written_down_when_it_changes() {
+    use sensors::{Battery, BatteryStatus::*};
+    let b = Battery::from_percent(80);
+    assert!(b.worth_writing(None), "first known");
+    assert!(!b.worth_writing(Some(Battery::from_percent(82))), "a percent or two");
+    assert!(b.worth_writing(Some(Battery::from_percent(90))), "ten points");
+    assert!(Battery::from_percent(15).worth_writing(Some(Battery::from_percent(17))), "now low");
+    let ok = Battery { percent: None, status: Ok };
+    assert!(!ok.worth_writing(Some(ok)));
+    assert!(Battery { percent: None, status: Low }.worth_writing(Some(ok)));
+}

@@ -321,6 +321,7 @@ async fn main(spawner: Spawner) -> ! {
     let mut route_shown: (Option<ui::RouteView>, bool) = (None, false);
     let mut auto_off: Option<ui::Command> = None;
     let mut auto_off_announced = false;
+    let mut sensor_battery_told = false;
     let mut unplugged_at: Option<Instant> = None;
     // when the logo was shown: at boot, or at the wake up from the charging screen
     let mut splash_at = Instant::from_ticks(0);
@@ -820,6 +821,13 @@ async fn main(spawner: Spawner) -> ! {
         if announced != auto_off_announced {
             auto_off_announced = announced;
             info!("auto off: {}", if announced { "announced" } else { "not announced" });
+        }
+        let told = ui.banner().filter(|b| b.title == ui::SENSOR_BATTERY);
+        if told.is_some() != sensor_battery_told {
+            sensor_battery_told = told.is_some();
+            if let Some(b) = told {
+                info!("sensor battery low: {}", b.detail.as_str());
+            }
         }
         // the status screen shows (nearly) all of the status, the others only what is in the view
         let status_shown = (ui.screen() == ui::Screen::Status).then_some(state);

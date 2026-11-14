@@ -123,3 +123,12 @@ impl Reader<'_> {
         Some(u32::from_le_bytes(self.take()?))
     }
 }
+
+/// Battery Service and its Battery Level characteristic.
+pub const BATTERY: u16 = 0x180F;
+pub const BATTERY_LEVEL: u16 = 0x2A19;
+
+/// Battery Level (0x2A19): a percentage; `None` if empty or above 100.
+pub fn battery_level(data: &[u8]) -> Option<crate::Battery> {
+    data.first().filter(|&&p| p <= 100).map(|&p| crate::Battery::from_percent(p))
+}

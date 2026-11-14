@@ -273,3 +273,75 @@ fn a_connected_power_meter_is_calibrated() {
     a.page(PM.device_type, &[0x01, 0xAF, 0x00, 0xFF, 0xFF, 0xFF, 0, 0], 3_000);
     assert_eq!(a.calibrated(), Some(Calibration::Failed));
 }
+
+/// A heart rate page with its page number (bit 7: the toggle, every 4 pages on a sensor that pages).
+fn hr_paged(page: u8, toggle: bool, rest: [u8; 3], bpm: u8) -> [u8; 8] {
+    [page | (toggle as u8) << 7, rest[0], rest[1], rest[2], 0, 0, 1, bpm]
+}
+
+#[test]
+fn battery_pages() {
+    use sensors::{Battery, BatteryStatus::*};
+    // heart rate page 7: its level, 3.1 V, status (bits 4-6) "ok"
+    let p = hr_paged(7, true, [69, 0x1A, 0x33], 140);
+    assert_eq!(ant::battery(ant::HEART_RATE, &p), Some(Battery { percent: Some(69), status: Ok }));
+    // the level unknown (0xFF), the status alone
+    let p = hr_paged(7, false, [0xFF, 0x00, 0x42], 140);
+    assert_eq!(ant::battery(ant::HEART_RATE, &p), Some(Battery { percent: None, status: Low }));
+    // speed or cadence alone, page 4: the status in byte 3
+    let p = [0x84, 0xFF, 0x80, 0x52, 0, 0, 0, 0];
+    assert_eq!(ant::battery(ant::SPEED, &p), Some(Battery { percent: None, status: Critical }));
+    assert_eq!(ant::battery(ant::CADENCE, &p), Some(Battery { percent: None, status: Critical }));
+    // the power meter, common page 82: the status in byte 7
+    let p = [0x52, 0xFF, 0x00, 0x10, 0x20, 0x00, 0x80, 0x23];
+    assert_eq!(ant::battery(ant::POWER, &p), Some(Battery { percent: None, status: Good }));
+    // the combined speed / cadence sensor has no pages: its bytes are counts
+    assert_eq!(ant::battery(ant::SPEED_CADENCE, &[0x52, 0xFF, 0, 0, 0, 0, 0x80, 0x23]), None);
+    // other pages, and an invalid status
+    assert_eq!(ant::battery(ant::HEART_RATE, &hr_page(140, 0, 1)), None);
+    assert_eq!(ant::battery(ant::HEART_RATE, &hr_paged(7, true, [0xFF, 0, 0x70], 140)), None);
+}
+
+#[test]
+fn a_connected_sensor_gives_its_battery() {
+    use sensors::{Battery, BatteryStatus::*};
+    let mut a = Ant::new(0, 2000);
+    a.pair([Some(HR), Some(SPEED), Some(PM)]);
+    let _ = requests(&mut a, 0, 1_000);
+    // a sensor that pages: the toggle flips every 4 pages, then page 7
+    let mut t = 1_000;
+    for i in 0..8u8 {
+        a.page(ant::HEART_RATE, &hr_paged(4, i >= 4, [0, 0, 0], 140), t);
+        t += 250;
+    }
+    assert_eq!(a.battery(0, t), None, "not said yet");
+    a.page(ant::HEART_RATE, &hr_paged(7, true, [12, 0, 0x43], 140), t);
+    assert_eq!(a.battery(0, t), Some(Battery { percent: Some(12), status: Low }));
+    assert!(a.battery(0, t).unwrap().low());
+    // kept between its pages (one every 65 or so), gone with the sensor
+    a.page(ant::HEART_RATE, &hr_paged(4, true, [0, 0, 0], 140), t + 4_000);
+    assert_eq!(a.battery(0, t + 4_000).map(|b| b.percent), Some(Some(12)));
+    assert_eq!(a.battery(0, t + 4_000 + Ant::STALE_MS), None);
+    // its battery changed: the sensor gone long enough for its channel to be opened again, it comes back without
+    // the old level
+    let back = t + 4_000 + Ant::LOST_MS;
+    assert!(requests(&mut a, back, back + 1_000).iter().any(|(_, r)| *r == Request::Open(HR)));
+    a.page(ant::HEART_RATE, &hr_paged(4, false, [0, 0, 0], 140), back + 1_000);
+    assert_eq!(a.battery(0, back + 1_000), None);
+    // a legacy sensor (no pages, its first byte never toggles) whose first byte happens to read 7: not a battery
+    let mut a = Ant::new(0, 2000);
+    a.pair([Some(HR), None, None]);
+    let _ = requests(&mut a, 0, 1_000);
+    for i in 0..20u64 {
+        a.page(ant::HEART_RATE, &[0x07, 30, 0, 0x50, 0, 0, 1, 140], 1_000 + i * 250);
+    }
+    assert_eq!(a.battery(0, 6_000), None);
+    // the power meter always pages
+    let mut a = Ant::new(0, 2000);
+    a.pair([None, None, Some(PM)]);
+    let _ = requests(&mut a, 0, 1_000);
+    a.page(PM.device_type, &[0x52, 0xFF, 0x00, 0x10, 0x20, 0x00, 0x80, 0x43], 1_000);
+    assert_eq!(a.battery(2, 1_000), Some(Battery { percent: None, status: Low }));
+    assert_eq!(a.battery_of(PM, 1_000), a.battery(2, 1_000));
+    assert_eq!(a.battery_of(HR, 1_000), None, "not paired");
+}

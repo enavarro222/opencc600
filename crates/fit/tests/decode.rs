@@ -105,6 +105,8 @@ fn f64_of(v: &Value) -> f64 {
         Value::UInt8(x) => *x as f64,
         Value::SInt8(x) => *x as f64,
         Value::SInt32(x) => *x as f64,
+        Value::SInt64(x) => *x as f64,
+        Value::UInt16z(x) => *x as f64,
         other => panic!("not a number: {other:?}"),
     }
 }
@@ -262,4 +264,58 @@ fn messages_read_back() {
         pos += record_len(defs[pos], defs.get(pos + 5).copied()).unwrap();
     }
     assert_eq!(pos, n);
+}
+
+#[test]
+fn sensor_batteries_decode() {
+    let t0 = timestamp(START_UNIX);
+    let mut file = ride();
+    // the sensors' batteries before the closing messages: cut the file there
+    file.truncate(file.len() - 2);
+    let closing = Event::DEFINITION.data_len()
+        + Lap::DEFINITION.data_len()
+        + Session::DEFINITION.data_len()
+        + Activity::DEFINITION.data_len();
+    let tail = file.split_off(file.len() - closing);
+    put(
+        &mut file,
+        &DeviceInfo {
+            timestamp: t0 + 5,
+            device_index: 1,
+            source: Source::AntPlus { device_type: 120, number: 12345, transmission: 1 },
+            battery_status: 4,
+            battery_level: Some(12),
+        },
+    );
+    put(
+        &mut file,
+        &DeviceInfo {
+            timestamp: t0 + 6,
+            device_index: 3,
+            source: Source::Ble { device_type: Source::BLE_POWER },
+            battery_status: 2,
+            battery_level: None,
+        },
+    );
+    file.extend_from_slice(&tail);
+    let data = (file.len() - HEADER_LEN) as u32;
+    file[..HEADER_LEN].copy_from_slice(&header(data));
+    let crc = Crc::new().update(&file).value();
+    file.extend_from_slice(&crc.to_le_bytes());
+
+    let messages = fitparser::from_bytes(&file).unwrap();
+    let devices: Vec<_> = messages.iter().filter(|m| m.kind() == MesgNum::DeviceInfo).collect();
+    assert_eq!(devices.len(), 2);
+    let text = |r: &FitDataRecord, name: &str| format!("{:?}", field(r, name));
+    let (ant, ble) = (devices[0], devices[1]);
+    assert_eq!(f64_of(field(ant, "device_index")), 1.0);
+    assert_eq!(text(ant, "source_type"), "String(\"antplus\")");
+    assert_eq!(text(ant, "antplus_device_type"), "String(\"heart_rate\")");
+    assert_eq!(f64_of(field(ant, "ant_device_number")), 12345.0);
+    assert_eq!(text(ant, "battery_status"), "String(\"low\")");
+    assert_eq!(f64_of(field(ant, "battery_level")), 12.0);
+    assert_eq!(text(ble, "source_type"), "String(\"bluetooth_low_energy\")");
+    assert_eq!(text(ble, "ble_device_type"), "String(\"bike_power\")");
+    assert_eq!(text(ble, "battery_status"), "String(\"good\")");
+    assert!(ble.fields().iter().all(|f| f.name() != "battery_level"), "unknown: left out");
 }

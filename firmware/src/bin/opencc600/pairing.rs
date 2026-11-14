@@ -68,6 +68,11 @@ pub(crate) fn sensor_name(sensor: &settings::Sensor) -> ui::fonts::Line {
     }
 }
 
+/// A paired sensor's battery, over its radio, while it is connected and once it said it.
+pub(crate) fn sensor_battery(sensor: &settings::Sensor) -> Option<sensors::Battery> {
+    ble::battery_of(sensor).or_else(|| ant::battery(sensor))
+}
+
 /// The sensors screens' content: each role's sensor and link, and what the scan found for the role looked for.
 #[allow(
     clippy::large_stack_frames,
@@ -85,6 +90,7 @@ pub(crate) fn sensors_view() -> ui::Sensors {
                     ui::Link::Searching
                 },
                 name: Some(sensor_name(sensor)),
+                battery: sensor_battery(sensor).map(|b| ui::Battery { percent: b.percent, low: b.low() }),
             };
         }
     }

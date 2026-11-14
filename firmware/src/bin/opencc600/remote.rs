@@ -179,5 +179,6 @@ pub(crate) fn row() -> ui::SensorRow {
     ui::SensorRow {
         link: if remote_link::connected() { ui::Link::Connected } else { ui::Link::Searching },
         name: Some(name),
+        battery: None,
     }
 }

@@ -68,6 +68,29 @@ pub fn power(page: &[u8; 8]) -> Option<Power> {
     })
 }
 
+/// A battery page: heart rate page 7, speed or cadence alone page 4, common page 82 (the power meter); `None` for
+/// the other pages and the combined speed / cadence sensor (no pages).
+pub fn battery(device_type: u8, page: &[u8; 8]) -> Option<crate::Battery> {
+    use crate::BatteryStatus::*;
+    // the status in bits 4-6 of a descriptive byte (bits 0-3: the coarse voltage)
+    let status = |b: u8| match (b >> 4) & 0x07 {
+        1 => Some(New),
+        2 => Some(Good),
+        3 => Some(Ok),
+        4 => Some(Low),
+        5 => Some(Critical),
+        _ => None,
+    };
+    let (percent, status) = match (device_type, page[0] & 0x7F) {
+        (SPEED_CADENCE, _) => return None,
+        (HEART_RATE, 7) => (Some(page[1]).filter(|&p| p <= 100), status(page[3])?),
+        (SPEED | CADENCE, 4) => (None, status(page[3])?),
+        (_, 0x52) => (None, status(page[7])?),
+        _ => return None,
+    };
+    Some(crate::Battery { percent, status })
+}
+
 /// Power meter, page 0x01: the calibration request "manual zero" (sent to the meter, [`Ant::calibrate`]).
 pub const CALIBRATION_REQUEST: [u8; 8] = [0x01, 0xAA, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
 
@@ -143,6 +166,11 @@ struct Channel {
     speed_mm_s: Option<(u32, u64)>,
     power: Option<(u16, u64)>,
     power_cadence: Option<(u8, u64)>,
+    battery: Option<crate::Battery>,
+    /// The first byte's bit 7 last seen, and whether it changed: a sensor that pages (a legacy one does not, and
+    /// its first byte means nothing).
+    toggle: Option<u8>,
+    paged: bool,
 }
 
 impl Channel {
@@ -158,6 +186,9 @@ impl Channel {
             speed_mm_s: None,
             power: None,
             power_cadence: None,
+            battery: None,
+            toggle: None,
+            paged: false,
         }
     }
 
@@ -271,6 +302,14 @@ impl Ant {
         };
         c.state = State::Connected;
         c.last_page_ms = Some(now_ms);
+        let toggle = page[0] & 0x80;
+        c.paged |= c.toggle.is_some_and(|t| t != toggle);
+        c.toggle = Some(toggle);
+        if (device_type == POWER || c.paged)
+            && let Some(b) = battery(device_type, page)
+        {
+            c.battery = Some(b);
+        }
         match device_type {
             HEART_RATE => {
                 if let Some(bpm) = heart_rate(page) {
@@ -337,6 +376,8 @@ impl Ant {
             if open {
                 c.state = State::Asked(now_ms);
                 c.last_page_ms = None;
+                // the sensor may come back with another battery
+                c.battery = None;
                 return Some(Request::Open(id));
             }
         }
@@ -374,6 +415,17 @@ impl Ant {
             Some(role) => self.link(role, now_ms),
             None => Link::None,
         }
+    }
+
+    /// A role's sensor battery, while it is connected.
+    pub fn battery(&self, role: usize, now_ms: u64) -> Option<crate::Battery> {
+        (self.link(role, now_ms) == Link::Connected).then(|| self.channels[role].battery).flatten()
+    }
+
+    /// A paired sensor's battery, while it is connected.
+    pub fn battery_of(&self, id: Id, now_ms: u64) -> Option<crate::Battery> {
+        let role = self.channels.iter().position(|c| c.id == Some(id))?;
+        self.battery(role, now_ms)
     }
 
     /// The values now.

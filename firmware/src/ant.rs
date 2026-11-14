@@ -143,6 +143,12 @@ pub fn connected(sensor: &Sensor) -> bool {
     id_of(*sensor).is_some_and(|id| ANT.lock(|a| a.borrow().link_of(id, now_ms())) == Link::Connected)
 }
 
+/// A paired sensor's battery, while pages come from it and once it said it.
+pub fn battery(sensor: &Sensor) -> Option<sensors::Battery> {
+    let id = id_of(*sensor)?;
+    ANT.lock(|a| a.borrow().battery_of(id, now_ms()))
+}
+
 /// The values now, as the BLE ones.
 pub fn current() -> ble::Current {
     let v = ANT.lock(|a| a.borrow().values(now_ms()));

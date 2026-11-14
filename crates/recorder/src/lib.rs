@@ -11,7 +11,7 @@
 #![no_std]
 
 use fit::{
-    Activity, Crc, Event, EventType, FileId, HEADER_LEN, Lap, Message, Record, Session, Totals,
+    Activity, Crc, DeviceInfo, Event, EventType, FileId, HEADER_LEN, Lap, Message, Record, Session, Totals,
 };
 use ride_store::littlefs2::driver::Storage;
 use ride_store::littlefs2::fs::Filesystem;
@@ -454,6 +454,14 @@ impl Recorder {
             self.last_flush = r.timestamp;
         }
         Ok(())
+    }
+
+    /// A sensor's battery (FIT `device_info`), written with the next records.
+    pub fn device<S: Storage>(&mut self, fs: &Filesystem<'_, S>, d: &DeviceInfo) -> Result<()> {
+        if self.len + DeviceInfo::DEFINITION.data_len() > BUF {
+            self.flush(fs)?;
+        }
+        self.put(d)
     }
 
     /// Stops the timer (pause); written at once.

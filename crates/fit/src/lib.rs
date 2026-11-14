@@ -81,6 +81,8 @@ mod base {
     pub const SINT32: u8 = 0x85;
     pub const UINT32: u8 = 0x86;
     pub const UINT32Z: u8 = 0x8C;
+    pub const UINT8Z: u8 = 0x0A;
+    pub const UINT16Z: u8 = 0x8B;
 }
 
 /// Invalid values ("no data") of each base type.
@@ -220,13 +222,14 @@ pub trait Message {
 }
 
 /// Every definition, in local type order: written once at the start of the file.
-pub const DEFINITIONS: [Definition; 6] = [
+pub const DEFINITIONS: [Definition; 7] = [
     FileId::DEFINITION,
     Event::DEFINITION,
     Record::DEFINITION,
     Lap::DEFINITION,
     Session::DEFINITION,
     Activity::DEFINITION,
+    DeviceInfo::DEFINITION,
 ];
 
 /// Length of the record starting with header byte `header`, for a file whose definitions are [`DEFINITIONS`]:
@@ -632,5 +635,70 @@ impl Message for Activity {
         o.u8(26); // activity
         o.u8(1); // stop
         o.u32(self.local_timestamp);
+    }
+}
+
+/// `device_info` of a sensor: its battery, written when it is first known and when it changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeviceInfo {
+    pub timestamp: u32,
+    /// The sensor's number in the file, from 1 (0 is the device itself).
+    pub device_index: u8,
+    pub source: Source,
+    /// FIT `battery_status`: 1 new, 2 good, 3 ok, 4 low, 5 critical.
+    pub battery_status: u8,
+    /// Percent, when the sensor gives it.
+    pub battery_level: Option<u8>,
+}
+
+/// Where a sensor's data comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// An ANT+ device type (120 heart rate, 121 speed / cadence, 11 power...) and its number.
+    AntPlus { device_type: u8, number: u16, transmission: u8 },
+    /// A FIT `ble_device_type`: 1 heart rate, 2 power, 3 speed / cadence.
+    Ble { device_type: u8 },
+}
+
+impl Source {
+    pub const BLE_HEART_RATE: u8 = 1;
+    pub const BLE_POWER: u8 = 2;
+    pub const BLE_SPEED_CADENCE: u8 = 3;
+}
+
+impl Message for DeviceInfo {
+    const DEFINITION: Definition = Definition {
+        local: 6,
+        global: 23,
+        fields: &[
+            Field(253, 4, base::UINT32), // timestamp
+            Field(0, 1, base::UINT8),    // device_index
+            Field(1, 1, base::UINT8),    // device_type (antplus_device_type or ble_device_type)
+            Field(25, 1, base::ENUM),    // source_type
+            Field(21, 2, base::UINT16Z), // ant_device_number
+            Field(20, 1, base::UINT8Z),  // ant_transmission_type
+            Field(11, 1, base::ENUM),    // battery_status
+            Field(32, 1, base::UINT8),   // battery_level
+        ],
+    };
+    fn fields(&self, o: &mut Out<'_>) {
+        o.u32(self.timestamp);
+        o.u8(self.device_index);
+        match self.source {
+            Source::AntPlus { device_type, number, transmission } => {
+                o.u8(device_type);
+                o.u8(1); // antplus
+                o.u16(number);
+                o.u8(transmission);
+            }
+            Source::Ble { device_type } => {
+                o.u8(device_type);
+                o.u8(3); // bluetooth_low_energy
+                o.u16(0); // invalid (uint16z)
+                o.u8(0);
+            }
+        }
+        o.u8(self.battery_status);
+        o.u8(self.battery_level.unwrap_or(invalid::UINT8));
     }
 }

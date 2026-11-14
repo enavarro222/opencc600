@@ -676,7 +676,7 @@ fn every_screen() {
 #[test]
 fn effort_pages() {
     use ui::{Effort, Link, Page, SensorRow, Sensors};
-    let row = |n: &str| SensorRow { link: Link::Connected, name: Some(Line::new(format_args!("{n}"))) };
+    let row = |n: &str| SensorRow { link: Link::Connected, name: Some(Line::new(format_args!("{n}"))), battery: None };
     let power_and_hr = View {
         heart_rate: Some(142),
         cadence_rpm: Some(88),
@@ -752,10 +752,10 @@ fn sensor_screens() {
         wheel_speed_mm_s: Some(8_330),
         sensors: Sensors {
             roles: [
-                SensorRow { link: Link::Connected, name: name("HRM-Pro") },
-                SensorRow { link: Link::Searching, name: name("Wahoo CADENCE") },
+                SensorRow { link: Link::Connected, name: name("HRM-Pro"), battery: Some(ui::Battery { percent: Some(87), low: false }) },
+                SensorRow { link: Link::Searching, name: name("Wahoo CADENCE"), battery: None },
                 SensorRow::default(),
-                SensorRow { link: Link::Connected, name: name("BLE-M3") },
+                SensorRow { link: Link::Connected, name: name("BLE-M3"), battery: None },
             ],
             found: [found("HRM-Pro", -48, true), found("Polar H10", -71, false), None, None],
             ..Default::default()
@@ -780,9 +780,21 @@ fn sensor_screens() {
         ui.key(BottomRight, Press::Click, 0, &empty);
         shot(&ui, &empty, "sensor-scan-empty");
     }
+    // a connected sensor's battery low: told on any screen
+    let mut low = v;
+    low.sensors.roles[0].battery = Some(ui::Battery { percent: Some(12), low: true });
+    let mut ui = Ui::new();
+    ui.tick(0, None, &low);
+    assert_eq!(ui.banner().map(|b| b.title), Some(ui::SENSOR_BATTERY));
+    save("sensor-battery-low", &ui, &low, &ui::DAY);
     // a power meter paired: its calibration after the roles
     let mut power = v;
-    power.sensors.roles[2] = SensorRow { link: Link::Connected, name: name("Assioma") };
+    // its battery low, the meter giving its state only (ANT+)
+    power.sensors.roles[2] = SensorRow {
+        link: Link::Connected,
+        name: name("Assioma"),
+        battery: Some(ui::Battery { percent: None, low: true }),
+    };
     power.power_w = Some(0);
     for (theme, suffix) in [(ui::DAY, ""), (ui::NIGHT, "-night")] {
         let mut ui = Ui::new();

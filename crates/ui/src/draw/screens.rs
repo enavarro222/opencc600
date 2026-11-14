@@ -477,6 +477,9 @@ pub(super) fn sensors<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: &Vie
         fonts::text(d, &s, role.label(), MARGIN, y + 13, Align::Left)?;
         fonts::text(d, &s, chevron, W - MARGIN, y + ROW / 2 - 1, Align::Right)?;
         let r = &v.sensors.roles[i];
+        if let (Link::Connected, Some(b)) = (r.link, r.battery) {
+            sensor_battery(d, b, W - MARGIN - 16, y + 13, selected, fg, bg, t)?;
+        }
         let name = r.name.as_ref().map_or(if role == Role::Remote { "télécommande" } else { "capteur" }, |n| n.as_str());
         let (state, color) = match r.link {
             Link::Unpaired if role == Role::Remote => (Fmt::new(format_args!("Aucune")), t.mute),
@@ -505,6 +508,35 @@ pub(super) fn sensors<D: DrawTarget<Color = Rgb565>>(d: &mut D, ui: &Ui, v: &Vie
         return Ok(());
     }
     note_lines(d, &t.mute(&fonts::NOTE), SENSORS_NOTE, MARGIN, y + 14, 18)
+}
+
+/// A sensor's battery, right edge at `right` on the line centred on `cy`: its level when it gives one, then the
+/// battery drawn (only its state: nearly empty when low, else half).
+#[allow(clippy::too_many_arguments, reason = "a row's colours")]
+fn sensor_battery<D: DrawTarget<Color = Rgb565>>(
+    d: &mut D,
+    b: crate::Battery,
+    right: i32,
+    cy: i32,
+    selected: bool,
+    fg: Rgb565,
+    bg: Rgb565,
+    t: &Theme,
+) -> Result<(), D::Error> {
+    let pct = b.percent.unwrap_or(if b.low { 5 } else { 60 });
+    // on the selected row, in its colour
+    let row_theme = Theme { mute: fg, ..*t };
+    chrome::battery(d, right, cy, pct, false, if selected && !b.low { &row_theme } else { t })?;
+    if let Some(p) = b.percent {
+        let color = match (selected, b.low) {
+            (true, _) => fg,
+            (false, true) => low_battery(p, t).unwrap_or(t.warn),
+            (false, false) => t.mute,
+        };
+        let text = Fmt::new(format_args!("{p} %"));
+        fonts::text(d, &Style::new(&fonts::NOTE, color, bg), text.as_str(), right - chrome::BATTERY_W - 4, cy, Align::Right)?;
+    }
+    Ok(())
 }
 
 /// Learning the remote's buttons: the keys (learned, being learned, to come), then what to do.
