@@ -5,6 +5,8 @@
 //! `Res1Page11`: its SPU id at 6..8 (345 on the CC600, 389 on the CC700) and the model name from 8 (`CC600` /
 //! `CC700`). We only read it; without it (erased, unreadable), the device is a CC600.
 //!
+//! The CC700 Pro is another board (docs/CC700PRO.md, its own build) with the same blob: SPU id 390, name `CC700P`.
+//!
 //! The name and the address come from the base MAC address (efuse), unique to each device: `OpenCC700 AEA8`.
 
 #![no_std]
@@ -33,12 +35,15 @@ pub enum Model {
     #[default]
     Cc600,
     Cc700,
+    Cc700Pro,
 }
 
 impl Model {
     /// From the content of the `nvs` partition; a CC600 when the factory data is not found.
     pub fn from_nvs(nvs: &[u8]) -> Self {
         match nvs::find_blob(nvs, b"nvsstorage", b"Res1Page11") {
+            // the SPU id first: `CC700P` starts with `CC700`
+            Some(blob) if blob.get(6..8) == Some(&390u16.to_le_bytes()) => Model::Cc700Pro,
             Some(blob) if blob.get(8..13) == Some(b"CC700") => Model::Cc700,
             _ => Model::Cc600,
         }
@@ -48,29 +53,39 @@ impl Model {
         match self {
             Model::Cc600 => "CC600",
             Model::Cc700 => "CC700",
+            Model::Cc700Pro => "CC700P",
         }
     }
 }
 
-/// The advertised name: `OpenCC600 XXXX`, `XXXX` the last two bytes of the MAC address.
+/// The advertised name: `OpenCC600 XXXX`, `XXXX` the last two bytes of the MAC address (`OpenCC700P XXXX` on a
+/// CC700 Pro).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Name([u8; 14]);
+pub struct Name {
+    bytes: [u8; 15],
+    len: usize,
+}
 
 impl Name {
     pub fn new(model: Model, mac: [u8; 6]) -> Self {
         const HEX: &[u8; 16] = b"0123456789ABCDEF";
-        let mut b = *b"OpenCC600 0000";
-        b[4..9].copy_from_slice(model.name().as_bytes());
-        for (i, byte) in mac[4..].iter().enumerate() {
-            b[10 + 2 * i] = HEX[usize::from(byte >> 4)];
-            b[11 + 2 * i] = HEX[usize::from(byte & 0xF)];
+        let mut bytes = [0; 15];
+        let mut len = 0;
+        let mut push = |b: u8| {
+            bytes[len] = b;
+            len += 1;
+        };
+        b"Open".iter().chain(model.name().as_bytes()).chain(b" ").for_each(|&b| push(b));
+        for byte in &mac[4..] {
+            push(HEX[usize::from(byte >> 4)]);
+            push(HEX[usize::from(byte & 0xF)]);
         }
-        Name(b)
+        Name { bytes, len }
     }
 
     pub fn as_str(&self) -> &str {
         // ASCII only, built above
-        core::str::from_utf8(&self.0).unwrap_or("OpenCC600")
+        core::str::from_utf8(&self.bytes[..self.len]).unwrap_or("OpenCC600")
     }
 }
 

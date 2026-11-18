@@ -2,7 +2,9 @@
 """Write an app image to the OTA slot the vendor firmware does not use, and nothing else; or put the vendor back.
 
 Works on a CC600 or a CC700, whichever slot the vendor firmware runs from (it depends on the device's update
-history: ota_0 until the first vendor OTA update, then the other slot at each update).
+history: ota_0 until the first vendor OTA update, then the other slot at each update), and on a CC700 Pro
+(docs/CC700PRO.md: its own layout and build, `--features cc700pro`; no storage partition there, our littlefs is a file
+on its eMMC, which this tool never touches).
 
 Safety rules (docs/REVERSE_NOTES.md): never eFuses, never the bootloader (0x0)
 or the partition table (0x8000); only the free OTA slot (+ otadata), and the
@@ -10,7 +12,7 @@ storage partition only to erase it or put the vendor's back. The vendor
 firmware stays in its slot as a fallback.
 
 - reads the partition table from the device and refuses to go on unless it is
-  the known CC600 / CC700 layout;
+  the known CC600 / CC700 or CC700 Pro layout, and writes only an image built for that board;
 - keeps the backups of each device apart, in dump/<mac>/ (the eFuse MAC, e.g. dump/7c4fad84aea8/);
 - saves the vendor otadata once to dump/<mac>/otadata.orig.bin (never overwritten);
 - writes the image to the slot the vendor does not boot, then an otadata that boots it;
@@ -18,7 +20,7 @@ firmware stays in its slot as a fallback.
   dump/<mac>/storage.orig.bin and erases it: our firmware formats a blank partition at its next boot.
 
 usage: flash.py --status [-p /dev/ttyACM0]      (slots, what they hold, which one boots, the storage)
-       flash.py --preflight [-p /dev/ttyACM0]   (check the port and CC600 / CC700 layout; writes nothing)
+       flash.py --preflight [-p /dev/ttyACM0]   (check the port and the board layout; writes nothing)
        flash.py IMAGE.bin [-p /dev/ttyACM0] [--dry-run] [--keep-storage]
        flash.py --restore-vendor [-p /dev/ttyACM0]   (boot the vendor slot again)
        flash.py --restore-vendor --storage dump/<mac>/storage.orig.bin
@@ -35,11 +37,30 @@ import time
 import zlib
 from pathlib import Path
 
-OTA = [(0x20000, 0x420000), (0x440000, 0x420000)]
 OTADATA = (0xD000, 0x2000)
-STORAGE = (0x860000, 0x79E000)
 PART_TABLE = (0x8000, 0xC00)
-ALLOWED_WRITES = {OTA[0][0], OTA[1][0], OTADATA[0], STORAGE[0]}
+
+# The boards, told apart by their partition table. `storage`: our littlefs flash partition (none on the CC700 Pro: a
+# file on its eMMC); `project`: the project name our image carries for that board; `image_max`: a slot.
+LAYOUTS = {
+    "CC600 / CC700": {
+        "ota": [(0x20000, 0x420000), (0x440000, 0x420000)],
+        "storage": (0x860000, 0x79E000),
+        "project": "opencc600-firmware",
+        "image_max": 0x420000,
+    },
+    "CC700 Pro": {
+        "ota": [(0x20000, 0x7D0000), (0x7F0000, 0x7D0000)],
+        "storage": None,
+        "project": "opencc600-cc700pro",
+        "image_max": 0x7D0000,
+    },
+}
+# The board of the device, set by check_layout() before anything is read or written beyond the partition table.
+LAYOUT = None
+OTA = None
+STORAGE = None
+ALLOWED_WRITES = set()
 
 DUMP = Path(__file__).resolve().parent.parent / "dump"
 # littlefs keeps its two superblocks in the first two blocks: enough to tell the backed up file system from another
@@ -49,7 +70,7 @@ LFS_VENDOR, LFS_OURS = 0x00020001, 0x00020000
 # esp_app_desc_t: after the 24-byte image header and the first 8-byte segment header
 APP_DESC = 24 + 8
 APP_DESC_MAGIC = 0xABCD5432
-OUR_PROJECT = "opencc600-firmware"
+OUR_PROJECTS = {layout["project"] for layout in LAYOUTS.values()}
 VENDOR_PROJECT = "Project"
 # esp_ota_img_states_t
 OTA_INVALID, OTA_ABORTED = 3, 4
@@ -98,16 +119,30 @@ def read_partitions(port):
     return parts
 
 
-def check_layout(parts):
+def layout_matches(parts, layout):
     expected = {
-        "ota_0": (0, 0x10, *OTA[0]),
-        "ota_1": (0, 0x11, *OTA[1]),
+        "ota_0": (0, 0x10, *layout["ota"][0]),
+        "ota_1": (0, 0x11, *layout["ota"][1]),
         "otadata": (1, 0, *OTADATA),
-        "storage": (1, 0x83, *STORAGE),
     }
-    for name, want in expected.items():
-        if parts.get(name) != want:
-            sys.exit(f"unexpected {name} partition {parts.get(name)}, not the known CC600 / CC700 layout")
+    if layout["storage"]:
+        expected["storage"] = (1, 0x83, *layout["storage"])
+    elif "storage" in parts:
+        return False
+    return all(parts.get(name) == want for name, want in expected.items())
+
+
+def check_layout(parts):
+    """Finds the board from its partition table (exits on an unknown one) and sets the addresses for it."""
+    global LAYOUT, OTA, STORAGE, ALLOWED_WRITES
+    for name, layout in LAYOUTS.items():
+        if layout_matches(parts, layout):
+            LAYOUT = dict(layout, name=name)
+            OTA, STORAGE = layout["ota"], layout["storage"]
+            ALLOWED_WRITES = {OTA[0][0], OTA[1][0], OTADATA[0]} | ({STORAGE[0]} if STORAGE else set())
+            print(f"board: {name}")
+            return
+    sys.exit(f"unknown partition table {parts}: not the known {' / '.join(LAYOUTS)} layout")
 
 
 def app_info(header):
@@ -121,7 +156,7 @@ def app_info(header):
         return "unknown", ""
     version = header[APP_DESC + 16:APP_DESC + 48].split(b"\0")[0].decode(errors="replace")
     project = header[APP_DESC + 48:APP_DESC + 80].split(b"\0")[0].decode(errors="replace")
-    kind = {OUR_PROJECT: "ours", VENDOR_PROJECT: "vendor"}.get(project, "other")
+    kind = "ours" if project in OUR_PROJECTS else {VENDOR_PROJECT: "vendor"}.get(project, "other")
     return kind, f"{project} {version}" if kind == "other" else version
 
 
@@ -164,10 +199,10 @@ def preflight(port):
         sys.exit(f"serial port {port} is not available")
     mac = read_mac(port)  # esptool also verifies that the connected chip is an ESP32-S3
     try:
-        _, slots, boot = read_state(port)  # checks the supported CC600 / CC700 partition layout
+        _, slots, boot = read_state(port)  # checks the partition layout, finds the board
         backups = DUMP / mac
         vendor = vendor_slot(backups / "otadata.orig.bin", slots, boot)
-        print(f"compatible ESP32-S3 device {mac}: known CC600 / CC700 layout; vendor fallback in ota_{vendor}")
+        print(f"compatible ESP32-S3 device {mac}: known {LAYOUT['name']} layout; vendor fallback in ota_{vendor}")
     finally:
         esptool(port, "read-mac")  # return from ROM download mode to the running firmware
 
@@ -207,6 +242,8 @@ def backup_storage(port, storage_orig, superblocks):
 
 
 def erase_storage(port, storage_orig, after="hard-reset"):
+    if not STORAGE:
+        sys.exit(f"the {LAYOUT['name']} has no storage partition (our littlefs is a file on its eMMC)")
     superblocks = read_flash(port, STORAGE[0], SUPERBLOCKS)
     if storage_kind(superblocks) == "blank":
         print("storage partition already blank")
@@ -256,7 +293,8 @@ def main():
     if a.status:
         _, slots, boot = read_state(a.port)
         print_state(slots, boot)
-        print(f"storage: {storage_kind(read_flash(a.port, STORAGE[0], SUPERBLOCKS))}")
+        if STORAGE:
+            print(f"storage: {storage_kind(read_flash(a.port, STORAGE[0], SUPERBLOCKS))}")
         esptool(a.port, "read-mac")  # hard reset: leave the ROM loader, boot again
         return
 
@@ -272,6 +310,8 @@ def main():
         vendor = vendor_slot(otadata_orig, slots, boot)
         print(f"vendor firmware in ota_{vendor} ({slots[vendor][1]})")
         if a.storage:
+            if not STORAGE:
+                sys.exit(f"the {LAYOUT['name']} keeps the vendor's data on its eMMC: no storage partition to write")
             img = a.storage.read_bytes()
             if len(img) != STORAGE[1] or img[8:16] != b"littlefs":
                 sys.exit(f"{a.storage} is not a {STORAGE[1]:#x}-byte littlefs image")
@@ -285,16 +325,20 @@ def main():
 
     image = a.image.read_bytes()
     if app_info(image[:0x100])[0] != "ours":
-        sys.exit(f"{a.image} is not an {OUR_PROJECT} app image")
-    if len(image) > OTA[0][1]:
-        sys.exit(f"image is {len(image):#x} bytes, a slot holds {OTA[0][1]:#x}")
+        sys.exit(f"{a.image} is not one of our app images ({', '.join(sorted(OUR_PROJECTS))})")
 
     otadata, slots, boot = read_state(a.port)
+    project = image[APP_DESC + 48:APP_DESC + 80].split(b"\0")[0].decode(errors="replace")
+    if project != LAYOUT["project"]:
+        sys.exit(f"{a.image} is built for another board ({project}), this device is a {LAYOUT['name']} "
+                 f"({LAYOUT['project']})")
+    if len(image) > LAYOUT["image_max"]:
+        sys.exit(f"image is {len(image):#x} bytes, at most {LAYOUT['image_max']:#x} on the {LAYOUT['name']}")
     print_state(slots, boot)
     vendor = vendor_slot(otadata_orig, slots, boot)
     target = 1 - vendor
     print(f"layout OK, vendor firmware in ota_{vendor}, image {len(image):#x} bytes -> ota_{target}")
-    storage = storage_kind(read_flash(a.port, STORAGE[0], SUPERBLOCKS))
+    storage = storage_kind(read_flash(a.port, STORAGE[0], SUPERBLOCKS)) if STORAGE else "on the eMMC"
     clean_storage = storage in ("vendor", "unknown") and not a.keep_storage
     print(f"storage: {storage}{', to back up and erase' if clean_storage else ''}")
 

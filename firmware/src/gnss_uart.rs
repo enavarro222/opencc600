@@ -1,4 +1,5 @@
-//! GNSS receiver link: Airoha AG3352Q on UART0 (TX GPIO1, RX GPIO0), 921600 8N1, NMEA (c606-oss
+//! GNSS receiver link: Airoha AG3352Q on UART0 (TX GPIO1, RX GPIO0), 921600 8N1 (115200 on the
+//! CC700 Pro, [`crate::board::GNSS_BAUD`]), NMEA (c606-oss
 //! `docs/HARDWARE.md`). Its power is switched by the nRF (`E2 02 07`, nrf-link `gps_power`).
 //!
 //! Received through UHCI DMA into a ring of descriptors in internal RAM: the DMA keeps writing while the CPU is
@@ -14,7 +15,7 @@ use esp_hal::uart::uhci::{self, Uhci, UhciDmaRxTransfer, UhciTx};
 use esp_hal::uart::{self, RxConfig, Uart};
 use esp_hal::{dma_rx_stream_buffer, dma_tx_buffer};
 
-pub const BAUD: u32 = 921_600;
+pub const BAUD: u32 = crate::board::GNSS_BAUD;
 /// ~8 s of NMEA at the module's default output (~2 KB/s).
 const RING: usize = 16 * 1024;
 const CHUNK: usize = 1024;

@@ -100,6 +100,17 @@ fn a_cc700_from_its_factory_blob() {
 }
 
 #[test]
+fn a_cc700_pro_from_its_factory_blob() {
+    // as read on the device (docs/CC700PRO.md): SpuVersion 0x110d, SPU id 390, `CC700P`
+    let mut nvs = Nvs::new();
+    let mut pro = vec![0x0d, 0x11, 0x81, 0x01, 0x88, 0x00, 0x86, 0x01];
+    pro.extend_from_slice(b"CC700P");
+    pro.resize(17, 0);
+    nvs.page(0, FULL).namespace(0, 0).blob(0, 104, 0, &pro);
+    assert_eq!(Model::from_nvs(&nvs.0), Model::Cc700Pro);
+}
+
+#[test]
 fn a_cc600_from_its_factory_blob() {
     let mut nvs = Nvs::new();
     nvs.page(0, FULL).namespace(0, 0).blob(0, 104, 0, &blob(345, b"CC600"));
@@ -137,5 +148,6 @@ fn name_and_address_from_the_mac() {
     let mac = [0x7c, 0x4f, 0xad, 0x84, 0xae, 0xa8];
     assert_eq!(Name::new(Model::Cc700, mac).as_str(), "OpenCC700 AEA8");
     assert_eq!(Name::new(Model::Cc600, [0, 0, 0, 0, 0x0b, 0xc4]).as_str(), "OpenCC600 0BC4");
+    assert_eq!(Name::new(Model::Cc700Pro, [0x7c, 0x4f, 0xad, 0x15, 0x60, 0xb0]).as_str(), "OpenCC700P 60B0");
     assert_eq!(ble_address(mac), [0xa8, 0xae, 0x84, 0xad, 0x4f, 0xfc]);
 }

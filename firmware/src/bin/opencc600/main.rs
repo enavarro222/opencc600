@@ -44,7 +44,7 @@ use opencc600_firmware::gnss_uart::GnssUart;
 use opencc600_firmware::hil_storage;
 use opencc600_firmware::panel::{self, FrameBuffer, Panel};
 use opencc600_firmware::storage;
-use opencc600_firmware::{ant, ble};
+use opencc600_firmware::{ant, ble, board};
 use protocol_cc600::transfer::Kind;
 use ride_store::room;
 use static_cell::StaticCell;
@@ -83,10 +83,11 @@ use usb::{
 };
 
 // App descriptor read by the ESP-IDF second-stage bootloader (the vendor one stays in place); its version the git
-// tag and the commit, not the crate's.
+// tag and the commit, not the crate's. The project name tells the board (tools/flash.py writes an image only to its
+// board).
 esp_bootloader_esp_idf::esp_app_desc!(
     ui::BUILD,
-    env!("CARGO_PKG_NAME"),
+    if cfg!(feature = "cc700pro") { "opencc600-cc700pro" } else { env!("CARGO_PKG_NAME") },
     esp_bootloader_esp_idf::BUILD_TIME,
     esp_bootloader_esp_idf::BUILD_DATE,
     esp_bootloader_esp_idf::ESP_IDF_COMPATIBLE_VERSION,
@@ -105,22 +106,13 @@ async fn main(spawner: Spawner) -> ! {
     let peripherals = esp_hal::init(config);
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 73744);
-    // 2 MB embedded quad PSRAM (AP_3v3); set explicitly, `Auto` probes octal first.
-    // 80 MHz like the vendor (`CONFIG_SPIRAM_SPEED_80M`); the esp-hal default is 40 MHz.
-    esp_alloc::psram_allocator!(
-        peripherals.PSRAM,
-        esp_hal::psram,
-        esp_hal::psram::PsramConfig {
-            mode: esp_hal::psram::PsramMode::QuadSpi,
-            ram_frequency: esp_hal::psram::SpiRamFreq::Freq80m,
-            ..Default::default()
-        }
-    );
+    // the board's PSRAM: quad 2 MB on the CC600 / CC700, octal 8 MB on the CC700 Pro
+    esp_alloc::psram_allocator!(peripherals.PSRAM, esp_hal::psram, board::PSRAM);
 
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     esp_rtos::start(timg0.timer0, peripherals.FROM_CPU_INTR0);
 
-    info!("opencc600: booted");
+    info!("opencc600: booted ({} board)", board::NAME);
     info!("heap: {}", esp_alloc::HEAP.stats());
 
     // Panel before backlight, so the stale frame left in the GRAM is never shown.
@@ -131,7 +123,10 @@ async fn main(spawner: Spawner) -> ! {
         .unwrap()
         .with_cs(peripherals.GPIO2)
         .with_dc(peripherals.GPIO40)
-        .with_wrx(peripherals.GPIO3)
+        .with_wrx(peripherals.GPIO3);
+    // the CC600 / CC700's 16 data lines
+    #[cfg(not(feature = "cc700pro"))]
+    let bus = bus
         .with_data0(peripherals.GPIO4)
         .with_data1(peripherals.GPIO38)
         .with_data2(peripherals.GPIO5)
@@ -148,9 +143,35 @@ async fn main(spawner: Spawner) -> ! {
         .with_data13(peripherals.GPIO47)
         .with_data14(peripherals.GPIO11)
         .with_data15(peripherals.GPIO48);
+    // the CC700 Pro's 8 data lines (its octal PSRAM takes GPIO 33..37); the vendor drives GPIO43 / 44 high before its
+    // panel init, mirrored here (`_aux` must live as long as the panel)
+    #[cfg(feature = "cc700pro")]
+    let _aux = (
+        Output::new(peripherals.GPIO43, Level::High, OutputConfig::default()),
+        Output::new(peripherals.GPIO44, Level::High, OutputConfig::default()),
+    );
+    #[cfg(feature = "cc700pro")]
+    let bus = bus
+        .with_data0(peripherals.GPIO4)
+        .with_data1(peripherals.GPIO38)
+        .with_data2(peripherals.GPIO5)
+        .with_data3(peripherals.GPIO48)
+        .with_data4(peripherals.GPIO6)
+        .with_data5(peripherals.GPIO47)
+        .with_data6(peripherals.GPIO7)
+        .with_data7(peripherals.GPIO11);
     let dma_buf = dma_tx_buffer!(panel::BAND_BYTES).unwrap();
     let mut panel = Panel::new(bus, dma_buf);
     info!("panel initialised");
+
+    // the CC700 Pro's storage: a file on its eMMC, made at the first boot
+    #[cfg(feature = "cc700pro")]
+    let emmc_file = open_emmc(
+        peripherals.SDHOST,
+        peripherals.GPIO13,
+        peripherals.GPIO14,
+        [peripherals.GPIO16.into(), peripherals.GPIO17.into(), peripherals.GPIO18.into(), peripherals.GPIO15.into()],
+    );
 
     // Which device we are: CC600 or CC700 from the vendor's factory data (only read), the Bluetooth name and address
     // from the MAC address.
@@ -158,20 +179,27 @@ async fn main(spawner: Spawner) -> ! {
     let me = identify(&mut flash);
     info!("device: {:?}, Bluetooth name {}", me.model, me.name.as_str());
 
-    // Storage: our littlefs partition, formatted here only if blank (tools/flash.py erases the vendor's).
-    let mut partition = storage::Partition::new(flash);
+    // Storage: our littlefs partition (tools/flash.py erases the vendor's) or eMMC file, formatted here only if blank.
+    #[cfg(not(feature = "cc700pro"))]
+    let mut partition = Some(storage::Partition::flash(flash));
+    #[cfg(feature = "cc700pro")]
+    let mut partition = {
+        drop(flash);
+        emmc_file.map(storage::Partition::Emmc)
+    };
     let mut alloc = Box::new(Allocation::new());
-    let fs = match storage::open(&mut alloc, &mut partition) {
-        Ok((fs, formatted)) => {
+    let fs = match partition.as_mut().map(|p| storage::open(&mut alloc, p)) {
+        Some(Ok((fs, formatted))) => {
             if formatted {
                 info!("storage: blank partition, formatted");
             }
             Ok(fs)
         }
-        Err(e) => {
+        Some(Err(e)) => {
             warn!("storage: littlefs error {}", e.code());
             Err(e.code())
         }
+        None => Err(littlefs2::io::Error::IO.code()),
     };
     // Rides interrupted by a power cut, a crash or a power off during a pause: the newest one is offered to resume
     // (reopened paused below), older ones are closed with what had been written.
@@ -898,6 +926,51 @@ fn identify(flash: &mut FlashStorage<'_>) -> &'static identity::Identity {
         nvs.clear();
     }
     ME.init(identity::Identity::new(&nvs, esp_hal::efuse::base_mac_address().as_bytes().try_into().unwrap_or([0; 6])))
+}
+
+/// The CC700 Pro's eMMC and our littlefs file on it (`OPENCC60.LFS`, made when missing: docs/CC700PRO.md).
+#[cfg(feature = "cc700pro")]
+fn open_emmc(
+    sdhost: esp_hal::peripherals::SDHOST<'static>,
+    clk: esp_hal::peripherals::GPIO13<'static>,
+    cmd: esp_hal::peripherals::GPIO14<'static>,
+    data: [esp_hal::gpio::AnyPin<'static>; 4],
+) -> Option<storage::EmmcFile<'static>> {
+    use esp_hal::sdmmc::{Config, SdHostController, SlotConfig};
+    static HOST: StaticCell<SdHostController<'static>> = StaticCell::new();
+    let host = HOST.init(SdHostController::new(sdhost, Config::default()).unwrap());
+    let [d0, d1, d2, d3] = data;
+    let slot = host
+        .slot::<1>(SlotConfig::default())
+        .unwrap()
+        .with_clk(clk)
+        .with_cmd(cmd)
+        .with_data0(d0)
+        .with_data1(d1)
+        .with_data2(d2)
+        .with_data3(d3);
+    let t0 = Instant::now();
+    let emmc = opencc600_firmware::emmc::Emmc::new(slot).inspect_err(|e| warn!("emmc: init failed: {e:?}")).ok()?;
+    // CID product name: bytes 3..9 of the 16-byte register, most significant word first
+    let cid = emmc.cid;
+    let name: String = [
+        cid[3] as u8,
+        (cid[2] >> 24) as u8,
+        (cid[2] >> 16) as u8,
+        (cid[2] >> 8) as u8,
+        cid[2] as u8,
+        (cid[1] >> 24) as u8,
+    ]
+    .iter()
+    .map(|&b| if b.is_ascii_graphic() { b as char } else { '.' })
+    .collect();
+    info!("emmc: {name}, {} MB, ready in {} ms", emmc.sectors / 2048, t0.elapsed().as_millis());
+    let file = storage::EmmcFile::open(emmc).inspect_err(|e| warn!("emmc: no storage file: {e:?}")).ok()?;
+    if file.fresh {
+        info!("emmc: OPENCC60.LFS made ({} KB)", storage::SIZE / 1024);
+    }
+    info!("emmc: storage file ready at {} ms", t0.elapsed().as_millis());
+    Some(file)
 }
 
 /// `file_id.serial_number` of the FIT files: the last 4 bytes of the MAC address, unique to the device.

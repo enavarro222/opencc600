@@ -1,0 +1,10 @@
+[package]
+name         = "fat32"
+description  = "Just enough FAT32 to find, or create, one file of fixed size in the root directory and map its clusters"
+edition.workspace      = true
+license.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+[dev-dependencies]
+tempfile = "3"

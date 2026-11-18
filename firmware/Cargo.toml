@@ -10,6 +10,8 @@ name = "opencc600"
 path = "src/bin/opencc600/main.rs"
 
 [features]
+# The GEOID CC700 Pro board (docs/CC700PRO.md); without it, the CC600 / CC700 board.
+cc700pro = []
 # Power-cut test of the ride store on the device (tools/hil_storage.py); never in a normal build.
 hil-storage = []
 # A background map built in (`dump/bench.map`, `route-tool map`, for the route on the device): drawing benchmark
@@ -47,6 +49,7 @@ altitude          = { path = "../crates/altitude" }
 fit               = { path = "../crates/fit" }
 gnss              = { path = "../crates/gnss" }
 identity          = { path = "../crates/identity" }
+fat32             = { path = "../crates/fat32" }
 nrf-link          = { path = "../crates/nrf-link" }
 recorder          = { path = "../crates/recorder" }
 # shared with the companion app Musette (MIT), same rev as the root Cargo.toml
