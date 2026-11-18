@@ -39,12 +39,13 @@ use esp_storage::FlashStorage;
 use littlefs2::fs::{Allocation, Filesystem};
 use log::{debug, info, warn};
 use nrf_link::{KeyAction, command};
+use opencc600_firmware::board::Board;
 use opencc600_firmware::gnss_uart::GnssUart;
 #[cfg(feature = "hil-storage")]
 use opencc600_firmware::hil_storage;
 use opencc600_firmware::panel::{self, FrameBuffer, Panel};
 use opencc600_firmware::storage;
-use opencc600_firmware::{ant, ble, board};
+use opencc600_firmware::{ant, ble};
 use protocol_cc600::transfer::Kind;
 use ride_store::room;
 use static_cell::StaticCell;
@@ -83,11 +84,10 @@ use usb::{
 };
 
 // App descriptor read by the ESP-IDF second-stage bootloader (the vendor one stays in place); its version the git
-// tag and the commit, not the crate's. The project name tells the board (tools/flash.py writes an image only to its
-// board).
+// tag and the commit, not the crate's. The same image for every board (opencc600_firmware::board).
 esp_bootloader_esp_idf::esp_app_desc!(
     ui::BUILD,
-    if cfg!(feature = "cc700pro") { "opencc600-cc700pro" } else { env!("CARGO_PKG_NAME") },
+    env!("CARGO_PKG_NAME"),
     esp_bootloader_esp_idf::BUILD_TIME,
     esp_bootloader_esp_idf::BUILD_DATE,
     esp_bootloader_esp_idf::ESP_IDF_COMPATIBLE_VERSION,
@@ -106,13 +106,15 @@ async fn main(spawner: Spawner) -> ! {
     let peripherals = esp_hal::init(config);
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 73744);
-    // the board's PSRAM: quad 2 MB on the CC600 / CC700, octal 8 MB on the CC700 Pro
-    esp_alloc::psram_allocator!(peripherals.PSRAM, esp_hal::psram, board::PSRAM);
+    // which board, from the eFuses: everything below depends on it, the PSRAM first (quad 2 MB on the CC600 / CC700,
+    // octal 8 MB on the CC700 Pro)
+    let board = Board::detect();
+    esp_alloc::psram_allocator!(peripherals.PSRAM, esp_hal::psram, board.psram());
 
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     esp_rtos::start(timg0.timer0, peripherals.FROM_CPU_INTR0);
 
-    info!("opencc600: booted ({} board)", board::NAME);
+    info!("opencc600: booted ({} board)", board.name());
     info!("heap: {}", esp_alloc::HEAP.stats());
 
     // Panel before backlight, so the stale frame left in the GRAM is never shown.
@@ -124,68 +126,74 @@ async fn main(spawner: Spawner) -> ! {
         .with_cs(peripherals.GPIO2)
         .with_dc(peripherals.GPIO40)
         .with_wrx(peripherals.GPIO3);
-    // the CC600 / CC700's 16 data lines
-    #[cfg(not(feature = "cc700pro"))]
-    let bus = bus
-        .with_data0(peripherals.GPIO4)
-        .with_data1(peripherals.GPIO38)
-        .with_data2(peripherals.GPIO5)
-        .with_data3(peripherals.GPIO37)
-        .with_data4(peripherals.GPIO6)
-        .with_data5(peripherals.GPIO36)
-        .with_data6(peripherals.GPIO7)
-        .with_data7(peripherals.GPIO35)
-        .with_data8(peripherals.GPIO8)
-        .with_data9(peripherals.GPIO34)
-        .with_data10(peripherals.GPIO9)
-        .with_data11(peripherals.GPIO33)
-        .with_data12(peripherals.GPIO10)
-        .with_data13(peripherals.GPIO47)
-        .with_data14(peripherals.GPIO11)
-        .with_data15(peripherals.GPIO48);
-    // the CC700 Pro's 8 data lines (its octal PSRAM takes GPIO 33..37); the vendor drives GPIO43 / 44 high before its
-    // panel init, mirrored here (`_aux` must live as long as the panel)
-    #[cfg(feature = "cc700pro")]
-    let _aux = (
-        Output::new(peripherals.GPIO43, Level::High, OutputConfig::default()),
-        Output::new(peripherals.GPIO44, Level::High, OutputConfig::default()),
-    );
-    #[cfg(feature = "cc700pro")]
-    let bus = bus
-        .with_data0(peripherals.GPIO4)
-        .with_data1(peripherals.GPIO38)
-        .with_data2(peripherals.GPIO5)
-        .with_data3(peripherals.GPIO48)
-        .with_data4(peripherals.GPIO6)
-        .with_data5(peripherals.GPIO47)
-        .with_data6(peripherals.GPIO7)
-        .with_data7(peripherals.GPIO11);
+    // the CC700 Pro's octal PSRAM takes GPIO 33..37: never touched there; its vendor drives GPIO43 / 44 high before its
+    // panel init, mirrored (`_aux` must live as long as the panel)
+    let _aux = (board == Board::Cc700Pro).then(|| {
+        (
+            Output::new(peripherals.GPIO43, Level::High, OutputConfig::default()),
+            Output::new(peripherals.GPIO44, Level::High, OutputConfig::default()),
+        )
+    });
+    let bus = if board.panel_bus_16() {
+        // the CC600 / CC700's 16 data lines
+        bus.with_data0(peripherals.GPIO4)
+            .with_data1(peripherals.GPIO38)
+            .with_data2(peripherals.GPIO5)
+            .with_data3(peripherals.GPIO37)
+            .with_data4(peripherals.GPIO6)
+            .with_data5(peripherals.GPIO36)
+            .with_data6(peripherals.GPIO7)
+            .with_data7(peripherals.GPIO35)
+            .with_data8(peripherals.GPIO8)
+            .with_data9(peripherals.GPIO34)
+            .with_data10(peripherals.GPIO9)
+            .with_data11(peripherals.GPIO33)
+            .with_data12(peripherals.GPIO10)
+            .with_data13(peripherals.GPIO47)
+            .with_data14(peripherals.GPIO11)
+            .with_data15(peripherals.GPIO48)
+    } else {
+        // the CC700 Pro's 8
+        bus.with_data0(peripherals.GPIO4)
+            .with_data1(peripherals.GPIO38)
+            .with_data2(peripherals.GPIO5)
+            .with_data3(peripherals.GPIO48)
+            .with_data4(peripherals.GPIO6)
+            .with_data5(peripherals.GPIO47)
+            .with_data6(peripherals.GPIO7)
+            .with_data7(peripherals.GPIO11)
+    };
     let dma_buf = dma_tx_buffer!(panel::BAND_BYTES).unwrap();
-    let mut panel = Panel::new(bus, dma_buf);
+    let mut panel = Panel::new(bus, board.panel_bus_16(), dma_buf);
     info!("panel initialised");
-
-    // the CC700 Pro's storage: a file on its eMMC, made at the first boot
-    #[cfg(feature = "cc700pro")]
-    let emmc_file = open_emmc(
-        peripherals.SDHOST,
-        peripherals.GPIO13,
-        peripherals.GPIO14,
-        [peripherals.GPIO16.into(), peripherals.GPIO17.into(), peripherals.GPIO18.into(), peripherals.GPIO15.into()],
-    );
 
     // Which device we are: CC600 or CC700 from the vendor's factory data (only read), the Bluetooth name and address
     // from the MAC address.
     let mut flash = FlashStorage::new(peripherals.FLASH);
     let me = identify(&mut flash);
     info!("device: {:?}, Bluetooth name {}", me.model, me.name.as_str());
+    if (me.model == identity::Model::Cc700Pro) != (board == Board::Cc700Pro) {
+        warn!("board: the factory data says {:?}, the eFuses {}", me.model, board.name());
+    }
 
-    // Storage: our littlefs partition (tools/flash.py erases the vendor's) or eMMC file, formatted here only if blank.
-    #[cfg(not(feature = "cc700pro"))]
-    let mut partition = Some(storage::Partition::flash(flash));
-    #[cfg(feature = "cc700pro")]
-    let mut partition = {
+    // Storage: our littlefs partition (tools/flash.py erases the vendor's), or on the CC700 Pro a file of its eMMC
+    // (made at the first boot); formatted here only if blank.
+    let mut partition = if board.storage_on_emmc() {
         drop(flash);
-        emmc_file.map(storage::Partition::Emmc)
+        open_emmc(
+            peripherals.SDHOST,
+            peripherals.GPIO13,
+            peripherals.GPIO14,
+            [
+                peripherals.GPIO16.into(),
+                peripherals.GPIO17.into(),
+                peripherals.GPIO18.into(),
+                peripherals.GPIO15.into(),
+            ],
+        )
+        .map(storage::Partition::Emmc)
+    } else {
+        Some(storage::Partition::flash(flash))
     };
     let mut alloc = Box::new(Allocation::new());
     let fs = match partition.as_mut().map(|p| storage::open(&mut alloc, p)) {
@@ -232,8 +240,14 @@ async fn main(spawner: Spawner) -> ! {
 
     // GNSS: UART0 through UHCI DMA, drained by a task on the thread-mode executor (the DMA does not need it to be
     // fast, only regular).
-    let gnss =
-        GnssUart::new(peripherals.UART0, peripherals.GPIO1, peripherals.GPIO0, peripherals.UHCI0, peripherals.DMA_CH1);
+    let gnss = GnssUart::new(
+        peripherals.UART0,
+        peripherals.GPIO1,
+        peripherals.GPIO0,
+        peripherals.UHCI0,
+        peripherals.DMA_CH1,
+        board.gnss_baud(),
+    );
     spawner.spawn(gnss_task(gnss).unwrap());
     // Test hook: key presses typed on the USB serial port (esp-println keeps writing the log on the TX side).
     let (usb_rx, _usb_tx) = UsbSerialJtag::new(peripherals.USB_DEVICE).split();
@@ -929,7 +943,6 @@ fn identify(flash: &mut FlashStorage<'_>) -> &'static identity::Identity {
 }
 
 /// The CC700 Pro's eMMC and our littlefs file on it (`OPENCC60.LFS`, made when missing: docs/CC700PRO.md).
-#[cfg(feature = "cc700pro")]
 fn open_emmc(
     sdhost: esp_hal::peripherals::SDHOST<'static>,
     clk: esp_hal::peripherals::GPIO13<'static>,

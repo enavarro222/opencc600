@@ -83,7 +83,7 @@ in `dump/cc700pro/pins_live.txt`). It matches c606-oss's reading and the table a
 
 ## First run of our firmware (2026-11-18)
 
-Build `cargo build --release --features cc700pro` (board constants in `firmware/src/board.rs`), image 1.48 MB,
+Build `cargo build --release --features cc700pro` at the time (since then one image for all boards), image 1.48 MB,
 written by `tools/flash.py` into ota_1 (vendor kept in ota_0, its otadata saved in `dump/7c4fad1560b0/`). Boot log
 `dump/cc700pro/first_boot_ours.log`:
 
@@ -135,12 +135,13 @@ What esp-hal 1.2.2 (our version) already offers: `PsramMode::OctalSpi`, the LCD_
 and an **SDMMC host driver** for the S3 (`esp_hal::sdmmc`, unstable). We use its blocking calls directly
 (`firmware/src/emmc.rs`); the `sdio` 0.5 crate's eMMC init is async only.
 
-Done: 1, 2, 3 (then replaced by 4), 4, 5, 6. Next: one image for every board (the PSRAM size in the eFuses tells the
-board before anything is set up), then 7.
+Done: 1, 2, 3 (then replaced by 4), 4, 5, 6, and one image for every board (checked on the CC700 Pro and in the
+CC600 emulator tests, 2026-11-18). Next: 7.
 
-1. **Board selection at build time** (cargo feature `cc700pro`): PSRAM mode, panel bus width and pins, GPIO43/44
-   high, GNSS rate. The PSRAM mode and the pins are needed before anything can read the NVS, so a runtime switch
-   would have to probe; a feature is simpler, the two images are flashed by hand anyway.
+1. **Board selection** (`firmware/src/board.rs`): PSRAM mode, panel bus width and pins, GPIO43/44 high, GNSS rate,
+   storage place. First a cargo feature `cc700pro`; now told at boot from the eFuse PSRAM capacity (`PSRAM_CAP`:
+   1 = 8 MB = CC700 Pro, 2 = 2 MB = CC600 / CC700), readable before anything is set up, and checked against the
+   factory data (a warning when they disagree). One image, `opencc600-firmware`, for every board.
 2. **Panel**: `panel.rs` sends one pixel per bus clock on 16 bits; on 8 bits each pixel is two bus cycles, high byte
    first (byte-swap the framebuffer words or the DMA buffer), and a full frame takes twice as long: measure the flush
    at the panel clock we use.

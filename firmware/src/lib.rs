@@ -7,7 +7,6 @@ extern crate alloc;
 pub mod ant;
 pub mod ble;
 pub mod board;
-#[cfg(feature = "cc700pro")]
 pub mod emmc;
 pub mod gnss_uart;
 pub mod panel;

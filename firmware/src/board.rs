@@ -1,62 +1,73 @@
-//! What differs between the boards, picked at build time.
+//! What differs between the boards, told at boot: one image runs on all of them.
 //!
-//! - default: the CC600 / CC700 board (docs/CC700.md: the same board);
-//! - feature `cc700pro`: the GEOID CC700 Pro, a Magene C606 Pro (docs/CC700PRO.md): 8 MB octal PSRAM, ST7789 on an
+//! - [`Board::Cc600`]: the CC600 / CC700 board (docs/CC700.md: the same board);
+//! - [`Board::Cc700Pro`]: the GEOID CC700 Pro, a Magene C606 Pro (docs/CC700PRO.md): 8 MB octal PSRAM, ST7789 on an
 //!   8-bit bus, no `storage` partition (our littlefs in a file of its eMMC), GNSS at 115200.
 //!
-//! The PSRAM mode and the panel pins are needed before anything can read the factory data, hence a build feature
-//! rather than a switch at run time.
+//! The PSRAM and the panel pins must be set up before anything else, so the board comes from the eFuses, readable at
+//! once: the PSRAM capacity Espressif burns into the chip (2 MB on the CC600 / CC700, 8 MB on the CC700 Pro). The
+//! vendor's factory data (crates/identity) then only confirms it.
 
-use esp_hal::psram::{PsramConfig, PsramMode, SpiRamFreq};
+use esp_hal::efuse;
+use esp_hal::psram::{FlashFreq, PsramConfig, PsramMode, PsramSize, SpiRamFreq};
 
-#[cfg(not(feature = "cc700pro"))]
-mod imp {
-    use super::*;
-
-    /// 2 MB embedded quad PSRAM (AP_3v3); set explicitly, `Auto` probes octal first. 80 MHz like the vendor
-    /// (`CONFIG_SPIRAM_SPEED_80M`); the esp-hal default is 40 MHz.
-    pub const PSRAM: PsramConfig =
-        PsramConfig { mode: PsramMode::QuadSpi, ram_frequency: SpiRamFreq::Freq80m, ..PSRAM_DEFAULT };
-
-    /// Our littlefs in the `storage` flash partition ([`crate::storage::OFFSET`]).
-    pub const STORAGE_ON_EMMC: bool = false;
-
-    /// Airoha AG3352Q on UART0, as the vendor runs it on the C606 (c606-oss).
-    pub const GNSS_BAUD: u32 = 921_600;
-
-    /// 16 data lines: one pixel per bus clock.
-    pub const PANEL_BUS_16: bool = true;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Board {
+    Cc600,
+    Cc700Pro,
 }
 
-#[cfg(feature = "cc700pro")]
-mod imp {
-    use super::*;
+impl Board {
+    /// From the eFuse PSRAM capacity (`PSRAM_CAP_3 << 2 | PSRAM_CAP`, as espefuse reads it): 1 is 8 MB, the CC700
+    /// Pro; anything else (2 is 2 MB) the CC600 / CC700.
+    pub fn detect() -> Self {
+        let cap: u8 = efuse::read_field_le(efuse::PSRAM_CAP);
+        let cap3 = efuse::read_bit(efuse::PSRAM_CAP_3);
+        if cap == 1 && !cap3 { Board::Cc700Pro } else { Board::Cc600 }
+    }
 
-    /// 8 MB embedded octal PSRAM (eFuse `PSRAM_CAP` 8M, AP_3v3). 40 MHz: esp-hal does not tune the MSPI timing,
-    /// which ESP-IDF needs above that for an octal PSRAM.
-    pub const PSRAM: PsramConfig =
-        PsramConfig { mode: PsramMode::OctalSpi, ram_frequency: SpiRamFreq::Freq40m, ..PSRAM_DEFAULT };
+    pub fn name(self) -> &'static str {
+        match self {
+            Board::Cc600 => "CC600 / CC700",
+            Board::Cc700Pro => "CC700 Pro",
+        }
+    }
 
-    /// No `storage` partition on this board (two 8000K OTA slots): our littlefs is a file on the vendor's FAT32 eMMC
-    /// ([`crate::storage::EmmcFile`]).
-    pub const STORAGE_ON_EMMC: bool = true;
+    pub fn psram(self) -> PsramConfig {
+        let base = PsramConfig {
+            mode: PsramMode::Auto,
+            size: PsramSize::AutoDetect,
+            core_clock: None,
+            flash_frequency: FlashFreq::FlashFreq80m,
+            ram_frequency: SpiRamFreq::Freq40m,
+        };
+        match self {
+            // 2 MB embedded quad PSRAM (AP_3v3); set explicitly, `Auto` probes octal first. 80 MHz like the vendor
+            // (`CONFIG_SPIRAM_SPEED_80M`); the esp-hal default is 40 MHz.
+            Board::Cc600 => PsramConfig { mode: PsramMode::QuadSpi, ram_frequency: SpiRamFreq::Freq80m, ..base },
+            // 8 MB embedded octal PSRAM (AP_3v3). 40 MHz: esp-hal does not tune the MSPI timing, which ESP-IDF needs
+            // above that for an octal PSRAM.
+            Board::Cc700Pro => PsramConfig { mode: PsramMode::OctalSpi, ..base },
+        }
+    }
 
-    /// The rate the vendor leaves the receiver at (UART0 divider read over JTAG, docs/CC700PRO.md).
-    pub const GNSS_BAUD: u32 = 115_200;
+    /// The Airoha AG3352Q's rate on UART0: 921600 as the vendor runs it on the C606 (c606-oss), 115200 where the
+    /// CC700 Pro's vendor leaves it (UART0 divider read over JTAG, docs/CC700PRO.md).
+    pub fn gnss_baud(self) -> u32 {
+        match self {
+            Board::Cc600 => 921_600,
+            Board::Cc700Pro => 115_200,
+        }
+    }
 
-    /// 8 data lines (D0..D7 = GPIO 4, 38, 5, 48, 6, 47, 7, 11): two bus clocks a pixel, high byte first.
-    pub const PANEL_BUS_16: bool = false;
+    /// 16 data lines (one pixel per bus clock), or 8 on the CC700 Pro (D0..D7 = GPIO 4, 38, 5, 48, 6, 47, 7, 11: two
+    /// bus clocks a pixel, high byte first).
+    pub fn panel_bus_16(self) -> bool {
+        self == Board::Cc600
+    }
+
+    /// Our littlefs in a file of the eMMC ([`crate::storage::EmmcFile`]), not in the `storage` flash partition.
+    pub fn storage_on_emmc(self) -> bool {
+        self == Board::Cc700Pro
+    }
 }
-
-pub use imp::*;
-
-/// Board name for the logs.
-pub const NAME: &str = if cfg!(feature = "cc700pro") { "CC700 Pro" } else { "CC600 / CC700" };
-
-const PSRAM_DEFAULT: PsramConfig = PsramConfig {
-    mode: PsramMode::Auto,
-    size: esp_hal::psram::PsramSize::AutoDetect,
-    core_clock: None,
-    flash_frequency: esp_hal::psram::FlashFreq::FlashFreq80m,
-    ram_frequency: SpiRamFreq::Freq40m,
-};

@@ -1,5 +1,5 @@
 //! GNSS receiver link: Airoha AG3352Q on UART0 (TX GPIO1, RX GPIO0), 921600 8N1 (115200 on the
-//! CC700 Pro, [`crate::board::GNSS_BAUD`]), NMEA (c606-oss
+//! CC700 Pro, [`crate::board::Board::gnss_baud`]), NMEA (c606-oss
 //! `docs/HARDWARE.md`). Its power is switched by the nRF (`E2 02 07`, nrf-link `gps_power`).
 //!
 //! Received through UHCI DMA into a ring of descriptors in internal RAM: the DMA keeps writing while the CPU is
@@ -15,7 +15,6 @@ use esp_hal::uart::uhci::{self, Uhci, UhciDmaRxTransfer, UhciTx};
 use esp_hal::uart::{self, RxConfig, Uart};
 use esp_hal::{dma_rx_stream_buffer, dma_tx_buffer};
 
-pub const BAUD: u32 = crate::board::GNSS_BAUD;
 /// ~8 s of NMEA at the module's default output (~2 KB/s).
 const RING: usize = 16 * 1024;
 const CHUNK: usize = 1024;
@@ -37,9 +36,10 @@ impl GnssUart {
         rx: GPIO0<'static>,
         uhci: UHCI0<'static>,
         dma: DMA_CH1<'static>,
+        baud: u32,
     ) -> Self {
         let config =
-            uart::Config::default().with_baudrate(BAUD).with_rx(RxConfig::default().with_fifo_full_threshold(64));
+            uart::Config::default().with_baudrate(baud).with_rx(RxConfig::default().with_fifo_full_threshold(64));
         let uart = Uart::new(uart, config).unwrap().with_tx(tx).with_rx(rx);
         let mut uhci = Uhci::new(uart, uhci, dma);
         uhci.apply_rx_config(&uhci::RxConfig::default().with_chunk_limit(CHUNK as u16)).unwrap();

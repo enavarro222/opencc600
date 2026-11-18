@@ -1,5 +1,5 @@
 //! ST7789 240x320 panel on the LCD_CAM i8080 bus: 16 data lines on the CC600 / CC700, 8 on the CC700 Pro
-//! ([`crate::board::PANEL_BUS_16`]; the same panel init on both, docs/CC700PRO.md).
+//! ([`crate::board::Board::panel_bus_16`]; the same panel init on both, docs/CC700PRO.md).
 //!
 //! Reference: c606-oss `main/lcd.c` + `main/board_c606.h` (vendor `MidLcdInit()` / `mg_panel_st7789_init()`).
 //! The panel reset line is on the nRF side: an ESP32 reset leaves the panel powered with its last frame in GRAM,
@@ -18,8 +18,6 @@ use esp_hal::delay::Delay;
 use esp_hal::dma::DmaTxBuf;
 use esp_hal::lcd_cam::lcd::i8080::{Command, I8080};
 use esp_hal::time::{Duration, Instant};
-
-use crate::board::PANEL_BUS_16;
 
 pub const WIDTH: usize = 240;
 pub const HEIGHT: usize = 320;
@@ -59,6 +57,8 @@ const INIT: &[(u8, &[u8], u32)] = &[
 pub struct Panel<'d> {
     // `I8080::send` consumes the bus and the buffer until the transfer is done.
     bus: Option<I8080<'d, Blocking>>,
+    /// 16 data lines, else 8.
+    bus16: bool,
     buf: Option<DmaTxBuf>,
     delay: Delay,
     stats: Stats,
@@ -76,9 +76,10 @@ pub struct Stats {
 
 impl<'d> Panel<'d> {
     /// Runs the vendor init sequence, clears the GRAM to black, then turns the display on.
-    pub fn new(bus: I8080<'d, Blocking>, buf: DmaTxBuf) -> Self {
+    /// `bus16`: the bus has 16 data lines (else 8).
+    pub fn new(bus: I8080<'d, Blocking>, bus16: bool, buf: DmaTxBuf) -> Self {
         assert!(buf.capacity() >= BAND_BYTES);
-        let mut panel = Self { bus: Some(bus), buf: Some(buf), delay: Delay::new(), stats: Stats::default() };
+        let mut panel = Self { bus: Some(bus), bus16, buf: Some(buf), delay: Delay::new(), stats: Stats::default() };
         panel.command(SWRESET, &[]);
         panel.delay.delay_millis(20);
         for &(cmd, params, ms) in INIT {
@@ -133,11 +134,12 @@ impl<'d> Panel<'d> {
             buf.set_length(lines * WIDTH * 2);
             fill(buf.as_mut_slice());
         };
-        if PANEL_BUS_16 { self.send(Command::One(RAMWR as u16), fill) } else { self.send(Command::One(RAMWR), fill) }
+        if self.bus16 { self.send(Command::One(RAMWR as u16), fill) } else { self.send(Command::One(RAMWR), fill) }
     }
 
     pub fn clear(&mut self, color: Rgb565) {
-        let raw = u32::from(bus_order(RawU16::from(color).into_inner()));
+        let raw = RawU16::from(color).into_inner();
+        let raw = u32::from(if self.bus16 { raw } else { raw.swap_bytes() });
         let word = raw | raw << 16;
         for band in 0..HEIGHT / BAND_LINES {
             self.write_lines(band * BAND_LINES, BAND_LINES, |bytes| {
@@ -150,9 +152,10 @@ impl<'d> Panel<'d> {
     }
 
     pub fn flush(&mut self, fb: &FrameBuffer) {
+        let bus16 = self.bus16;
         for (band, px) in fb.px.chunks(WIDTH * BAND_LINES).enumerate() {
             self.write_lines(band * BAND_LINES, px.len() / WIDTH, |dst| {
-                if PANEL_BUS_16 {
+                if bus16 {
                     // SAFETY: u16 -> u8 view of the same memory; the target is little-endian, as the bus expects.
                     let bytes = unsafe { core::slice::from_raw_parts(px.as_ptr().cast::<u8>(), px.len() * 2) };
                     dst.copy_from_slice(bytes);
@@ -164,12 +167,6 @@ impl<'d> Panel<'d> {
             });
         }
     }
-}
-
-/// A pixel as the DMA must hold it (little-endian memory): as is on 16 data lines; on 8, high byte first, as the
-/// ST7789 takes RGB565 a byte at a time.
-fn bus_order(raw: u16) -> u16 {
-    if PANEL_BUS_16 { raw } else { raw.swap_bytes() }
 }
 
 /// Full-screen RGB565 framebuffer (150 KB, lands in PSRAM), drawn with `embedded-graphics`.

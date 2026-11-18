@@ -3,8 +3,8 @@
 
 Works on a CC600 or a CC700, whichever slot the vendor firmware runs from (it depends on the device's update
 history: ota_0 until the first vendor OTA update, then the other slot at each update), and on a CC700 Pro
-(docs/CC700PRO.md: its own layout and build, `--features cc700pro`; no storage partition there, our littlefs is a file
-on its eMMC, which this tool never touches).
+(docs/CC700PRO.md: its own layout, the same image; no storage partition there, our littlefs is a file on its eMMC,
+which this tool never touches).
 
 Safety rules (docs/REVERSE_NOTES.md): never eFuses, never the bootloader (0x0)
 or the partition table (0x8000); only the free OTA slot (+ otadata), and the
@@ -12,7 +12,7 @@ storage partition only to erase it or put the vendor's back. The vendor
 firmware stays in its slot as a fallback.
 
 - reads the partition table from the device and refuses to go on unless it is
-  the known CC600 / CC700 or CC700 Pro layout, and writes only an image built for that board;
+  the known CC600 / CC700 or CC700 Pro layout (one image runs on both: firmware/src/board.rs);
 - keeps the backups of each device apart, in dump/<mac>/ (the eFuse MAC, e.g. dump/7c4fad84aea8/);
 - saves the vendor otadata once to dump/<mac>/otadata.orig.bin (never overwritten);
 - writes the image to the slot the vendor does not boot, then an otadata that boots it;
@@ -41,18 +41,16 @@ OTADATA = (0xD000, 0x2000)
 PART_TABLE = (0x8000, 0xC00)
 
 # The boards, told apart by their partition table. `storage`: our littlefs flash partition (none on the CC700 Pro: a
-# file on its eMMC); `project`: the project name our image carries for that board; `image_max`: a slot.
+# file on its eMMC); `image_max`: a slot.
 LAYOUTS = {
     "CC600 / CC700": {
         "ota": [(0x20000, 0x420000), (0x440000, 0x420000)],
         "storage": (0x860000, 0x79E000),
-        "project": "opencc600-firmware",
         "image_max": 0x420000,
     },
     "CC700 Pro": {
         "ota": [(0x20000, 0x7D0000), (0x7F0000, 0x7D0000)],
         "storage": None,
-        "project": "opencc600-cc700pro",
         "image_max": 0x7D0000,
     },
 }
@@ -70,7 +68,9 @@ LFS_VENDOR, LFS_OURS = 0x00020001, 0x00020000
 # esp_app_desc_t: after the 24-byte image header and the first 8-byte segment header
 APP_DESC = 24 + 8
 APP_DESC_MAGIC = 0xABCD5432
-OUR_PROJECTS = {layout["project"] for layout in LAYOUTS.values()}
+OUR_PROJECT = "opencc600-firmware"
+# what our images were called: `opencc600-cc700pro` was a CC700 Pro build before the single image (2026-11-18)
+OUR_PROJECTS = {OUR_PROJECT, "opencc600-cc700pro"}
 VENDOR_PROJECT = "Project"
 # esp_ota_img_states_t
 OTA_INVALID, OTA_ABORTED = 3, 4
@@ -324,14 +324,11 @@ def main():
         ap.error("IMAGE is required")
 
     image = a.image.read_bytes()
-    if app_info(image[:0x100])[0] != "ours":
-        sys.exit(f"{a.image} is not one of our app images ({', '.join(sorted(OUR_PROJECTS))})")
+    project = image[APP_DESC + 48:APP_DESC + 80].split(b"\0")[0].decode(errors="replace")
+    if app_info(image[:0x100])[0] != "ours" or project != OUR_PROJECT:
+        sys.exit(f"{a.image} is not an {OUR_PROJECT} app image")
 
     otadata, slots, boot = read_state(a.port)
-    project = image[APP_DESC + 48:APP_DESC + 80].split(b"\0")[0].decode(errors="replace")
-    if project != LAYOUT["project"]:
-        sys.exit(f"{a.image} is built for another board ({project}), this device is a {LAYOUT['name']} "
-                 f"({LAYOUT['project']})")
     if len(image) > LAYOUT["image_max"]:
         sys.exit(f"image is {len(image):#x} bytes, at most {LAYOUT['image_max']:#x} on the {LAYOUT['name']}")
     print_state(slots, boot)

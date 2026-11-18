@@ -8,7 +8,6 @@
 //! fails to mount for another reason.
 
 use alloc::boxed::Box;
-#[cfg(feature = "cc700pro")]
 use alloc::vec::Vec;
 
 use embedded_storage::nor_flash::{NorFlash, ReadNorFlash};
@@ -26,7 +25,6 @@ pub const BLOCK: usize = 4096;
 
 pub enum Partition<'d> {
     Flash(FlashStorage<'d>),
-    #[cfg(feature = "cc700pro")]
     Emmc(EmmcFile<'d>),
 }
 
@@ -37,7 +35,6 @@ impl<'d> Partition<'d> {
 
     /// Both superblock blocks fully erased (or a file just made): nothing to lose by formatting.
     fn is_blank(&mut self) -> Result<bool> {
-        #[cfg(feature = "cc700pro")]
         if let Partition::Emmc(file) = self
             && file.fresh
         {
@@ -88,7 +85,6 @@ impl Storage for Partition<'_> {
             Partition::Flash(flash) => {
                 ReadNorFlash::read(flash, OFFSET + off as u32, buf).map_err(|_| Error::IO)?;
             }
-            #[cfg(feature = "cc700pro")]
             Partition::Emmc(file) => file.read(off, buf)?,
         }
         Ok(buf.len())
@@ -99,7 +95,6 @@ impl Storage for Partition<'_> {
             Partition::Flash(flash) => {
                 NorFlash::write(flash, OFFSET + off as u32, data).map_err(|_| Error::IO)?;
             }
-            #[cfg(feature = "cc700pro")]
             Partition::Emmc(file) => file.write(off, data)?,
         }
         Ok(data.len())
@@ -111,7 +106,6 @@ impl Storage for Partition<'_> {
                 let from = OFFSET + off as u32;
                 NorFlash::erase(flash, from, from + len as u32).map_err(|_| Error::IO)?;
             }
-            #[cfg(feature = "cc700pro")]
             Partition::Emmc(file) => file.erase(off, len)?,
         }
         Ok(len)
@@ -120,7 +114,6 @@ impl Storage for Partition<'_> {
 
 /// Our littlefs as a file of the eMMC's FAT32 volume: its clusters, read and written in place. The FAT is only read
 /// once its clusters are known (and written once, by [`EmmcFile::open`], when the file does not exist yet).
-#[cfg(feature = "cc700pro")]
 pub struct EmmcFile<'d> {
     emmc: crate::emmc::Emmc<'d>,
     /// First sector of each cluster of the file, in file order.
@@ -132,7 +125,6 @@ pub struct EmmcFile<'d> {
     sector: Box<[u8; crate::emmc::SECTOR]>,
 }
 
-#[cfg(feature = "cc700pro")]
 mod emmc_file {
     use alloc::boxed::Box;
 
@@ -279,7 +271,6 @@ mod emmc_file {
     }
 }
 
-#[cfg(feature = "cc700pro")]
 pub use emmc_file::{NAME as EMMC_FILE, OpenError};
 
 // C library functions littlefs uses to split paths, not provided by littlefs2's `c-stubs` (no libc here).
