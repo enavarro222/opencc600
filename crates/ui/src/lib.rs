@@ -1535,6 +1535,18 @@ impl Ui {
         power_off.then_some(Command::PowerOff)
     }
 
+    /// A tap on a touch panel at `(x, y)` (screen pixels): the key whose label is there, to be clicked like the key
+    /// itself ([`Ui::key`]). None elsewhere, or on a label with nothing to do ("—").
+    pub fn key_at(&self, x: u16, y: u16, view: &View) -> Option<Key> {
+        let key = draw::key_box(x.into(), y.into())?;
+        let i = match key {
+            Key::TopLeft => 0,
+            Key::BottomLeft => 1,
+            Key::BottomRight => 2,
+        };
+        (self.hints(view)[i].kind != Kind::Nothing).then_some(key)
+    }
+
     /// Labels of the top left, bottom left and bottom right keys.
     pub fn hints(&self, view: &View) -> [Hint; 3] {
         use Screen::*;
@@ -1765,6 +1777,25 @@ mod tests {
             running.tick(0, Some(true), &v);
             assert_eq!(running.screen(), Screen::Ride);
         }
+    }
+
+    #[test]
+    fn a_tap_on_a_key_label_is_that_key() {
+        let mut ui = Ui::new();
+        let v = view();
+        // the boxes, a finger a few pixels into the content, and not the page dots nor the content
+        assert_eq!(ui.key_at(10, 10, &v), Some(TopLeft));
+        assert_eq!(ui.key_at(99, 35, &v), Some(TopLeft));
+        assert_eq!(ui.key_at(150, 10, &v), None);
+        assert_eq!(ui.key_at(0, 319, &v), Some(BottomLeft));
+        assert_eq!(ui.key_at(239, 275, &v), Some(BottomRight));
+        assert_eq!(ui.key_at(120, 300, &v), None);
+        assert_eq!(ui.key_at(120, 160, &v), None);
+        assert_eq!(ui.key_at(10, 260, &v), None);
+        // a label with nothing to do ("—") is no key
+        ui.show_charging();
+        assert_eq!(ui.key_at(10, 10, &v), None);
+        assert_eq!(ui.key_at(200, 300, &v), None);
     }
 
     #[test]

@@ -45,6 +45,7 @@ use opencc600_firmware::gnss_uart::GnssUart;
 use opencc600_firmware::hil_storage;
 use opencc600_firmware::panel::{self, FrameBuffer, Panel};
 use opencc600_firmware::storage;
+use opencc600_firmware::touch::Touch;
 use opencc600_firmware::{ant, ble};
 use protocol_cc600::transfer::Kind;
 use ride_store::room;
@@ -249,6 +250,16 @@ async fn main(spawner: Spawner) -> ! {
         board.gnss_baud(),
     );
     spawner.spawn(gnss_task(gnss).unwrap());
+    // the CC700 Pro's touch panel, polled by its own task
+    if board.has_touch() {
+        match Touch::probe(peripherals.I2C0, peripherals.GPIO21, peripherals.GPIO12) {
+            Some(touch) => {
+                info!("touch: {:?}", touch.chip);
+                spawner.spawn(touch_task(touch).unwrap());
+            }
+            None => warn!("touch: no controller found"),
+        }
+    }
     // Test hook: key presses typed on the USB serial port (esp-println keeps writing the log on the TX side).
     let (usb_rx, _usb_tx) = UsbSerialJtag::new(peripherals.USB_DEVICE).split();
     spawner.spawn(usb_keys(usb_rx).unwrap());
@@ -520,6 +531,19 @@ async fn main(spawner: Spawner) -> ! {
             }
         } else {
             unplugged_at = None;
+        }
+        // the touch panel (CC700 Pro): a tap on a key's label clicks that key
+        while let Ok(g) = TOUCHES.try_receive() {
+            let key = match g {
+                gesture::Gesture::Tap { x, y } => ui.key_at(x, y, &view),
+                _ => None,
+            };
+            info!("touch: {g:?} -> {key:?}");
+            if let Some(key) = key
+                && let Some(c) = ui.key(key, ui::Press::Click, Instant::now().as_millis(), &view)
+            {
+                commands.push(c);
+            }
         }
         while let Ok((key, action)) = NRF_KEYS.try_receive() {
             let press = match action {
@@ -940,6 +964,23 @@ fn identify(flash: &mut FlashStorage<'_>) -> &'static identity::Identity {
         nvs.clear();
     }
     ME.init(identity::Identity::new(&nvs, esp_hal::efuse::base_mac_address().as_bytes().try_into().unwrap_or([0; 6])))
+}
+
+/// Gestures on the touch panel, for the main loop.
+static TOUCHES: embassy_sync::channel::Channel<CriticalSectionRawMutex, gesture::Gesture, 4> =
+    embassy_sync::channel::Channel::new();
+
+/// Polls the touch panel every 20 ms (the controller has no interrupt line wired) and tells the gestures.
+#[embassy_executor::task]
+async fn touch_task(mut touch: Touch) {
+    let mut gestures = gesture::Recognizer::new();
+    loop {
+        Timer::after(Duration::from_millis(20)).await;
+        if let Some(g) = gestures.sample(Instant::now().as_millis(), touch.read()) {
+            let _ = TOUCHES.try_send(g);
+            STATUS_CHANGED.signal(());
+        }
+    }
 }
 
 /// The CC700 Pro's eMMC and our littlefs file on it (`OPENCC60.LFS`, made when missing: docs/CC700PRO.md).

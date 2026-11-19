@@ -66,6 +66,11 @@ impl Board {
         self == Board::Cc600
     }
 
+    /// A touch panel (I2C0, `crate::touch`).
+    pub fn has_touch(self) -> bool {
+        self == Board::Cc700Pro
+    }
+
     /// Our littlefs in a file of the eMMC ([`crate::storage::EmmcFile`]), not in the `storage` flash partition.
     pub fn storage_on_emmc(self) -> bool {
         self == Board::Cc700Pro

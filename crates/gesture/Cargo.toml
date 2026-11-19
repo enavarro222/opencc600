@@ -1,0 +1,7 @@
+[package]
+name         = "gesture"
+description  = "Taps, long presses and swipes from the touch panel's polled points"
+edition.workspace      = true
+license.workspace      = true
+rust-version.workspace = true
+version.workspace      = true

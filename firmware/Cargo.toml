@@ -48,6 +48,7 @@ fit               = { path = "../crates/fit" }
 gnss              = { path = "../crates/gnss" }
 identity          = { path = "../crates/identity" }
 fat32             = { path = "../crates/fat32" }
+gesture           = { path = "../crates/gesture" }
 nrf-link          = { path = "../crates/nrf-link" }
 recorder          = { path = "../crates/recorder" }
 # shared with the companion app Musette (MIT), same rev as the root Cargo.toml

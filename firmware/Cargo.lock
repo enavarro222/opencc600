@@ -1545,6 +1545,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "gesture"
+version = "0.0.4"
+
+[[package]]
 name = "glob"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1973,6 +1977,7 @@ dependencies = [
  "esp-storage",
  "fat32",
  "fit",
+ "gesture",
  "gnss",
  "heapless 0.9.3",
  "identity",

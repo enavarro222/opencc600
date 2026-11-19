@@ -11,6 +11,7 @@ pub mod emmc;
 pub mod gnss_uart;
 pub mod panel;
 pub mod storage;
+pub mod touch;
 
 #[cfg(feature = "hil-storage")]
 pub mod hil_storage;

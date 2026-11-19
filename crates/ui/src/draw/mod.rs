@@ -282,6 +282,21 @@ pub fn draw_with_atlas<D: DrawTarget<Color = Rgb565>>(
     chrome::bottom_bar(d, ui, k1, k2, t)
 }
 
+/// Pixels a tap may land past a key box, toward the content: a finger is wider than the box's edge.
+const TAP_SLOP: i32 = 8;
+
+/// The key whose box (its label, [`chrome::top_bar`], [`chrome::bottom_bar`]) is at `(x, y)`: the top left one, the
+/// two bottom ones; not the page dots between these.
+pub(crate) fn key_box(x: i32, y: i32) -> Option<crate::Key> {
+    use crate::Key::*;
+    match (x, y) {
+        (0..TOP_KEY, 0..) if y < TOP + TAP_SLOP => Some(TopLeft),
+        (0..BAR_LEFT, _) if y > BOTTOM - TAP_SLOP => Some(BottomLeft),
+        (BAR_RIGHT.., _) if y > BOTTOM - TAP_SLOP => Some(BottomRight),
+        _ => None,
+    }
+}
+
 // --- values ------------------------------------------------------------------------------------------------------
 
 /// Unknown value.
