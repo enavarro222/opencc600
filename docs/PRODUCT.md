@@ -9,7 +9,7 @@ What the firmware is for, the rules it follows, where it stands. Hardware and re
   but `firmware/` compiles on a PC, which is what makes most of the testing automatic.
 - **c606-oss is a hardware reference, not the application**: its drivers (ST7789 i80 panel, nRF link, GNSS
   commands, FIT writer, UTC) were rewritten in Rust with its `docs/HARDWARE.md` at hand; its UI is not what we
-  want. Not ported: eMMC, touch, LVGL, Mapsforge maps.
+  want. Not ported: LVGL, Mapsforge maps.
 - **Radio in Rust**: BLE with `esp-radio` + `trouble-host`, Wi-Fi later with `esp-radio` + `embassy-net`. ANT+
   stays on the nRF, driven over the UART link.
 - **Tested as automatically as possible, on the real device too** (HIL tests over USB).
@@ -21,20 +21,25 @@ What the firmware is for, the rules it follows, where it stands. Hardware and re
   [musette](https://github.com/enavarro222/musette).
 
 ## Product
-1. **Use**: outdoor rides, **road and MTB**, for the author or anyone with a CC600. Home trainer use later, if at all.
+1. **Use**: outdoor rides, **road and MTB**, for the author or anyone with a CC600, CC700 or CC700 Pro (one image,
+   the board told at boot). Home trainer use later, if at all.
 2. **What the vendor firmware gets wrong**: no map around the planned route; heavy menus, too many useless functions.
 3. **Core that must never break**: reliable FIT recording (crash, empty battery), the display, the sensors, a D+
    at least as good as the vendor's (barometer, [ALTITUDE.md](ALTITUDE.md)).
 4. **What makes it different**: a corridor map around the loaded route, a lean 3-key UX, easy ride sync.
 5. **Configuration and sync** in the companion app, [Musette](https://github.com/enavarro222/musette), over BLE;
    later over Wi-Fi back home, to a configurable server. The device menu stays minimal.
-6. Later ideas: long-stop detection, configurable screens, BLE remotes, structured workouts (interval sessions
+6. Later ideas: long-stop detection, configurable screens, structured workouts (interval sessions
    programmed in the app, followed on the device), FTMS home trainer control, home_trainer_game.
 
 ## Hardware constraints
 ![CC600 hardware architecture](hardware.svg)
 
-- 240x320 colour panel, **3 keys, no touch**: the whole UX is button driven.
+The CC600's; the CC700 and CC700 Pro differ in [CC700.md](CC700.md) and [CC700PRO.md](CC700PRO.md) (the Pro: 8 MB
+octal PSRAM, eMMC, touch).
+
+- 240x320 colour panel, **3 keys, no touch**: the whole UX is button driven (on the CC700 Pro, a tap on a key's
+  label is a click).
 - ESP32-S3, 2 MB quad PSRAM, app ≤ **0x420000 (4.1 MB)** per OTA slot; our image in `ota_0`, the vendor's in `ota_1`.
 - The **nRF co-processor** (vendor firmware, never replaced) owns the keys, power, charger, RTC, barometer, light
   sensor, buzzer and ANT+, reached only over UART2 ([NRF_FIRMWARE.md](NRF_FIRMWARE.md)). Its sensor stream
@@ -46,10 +51,10 @@ What the firmware is for, the rules it follows, where it stands. Hardware and re
 - 1800 mAh battery: battery life is a requirement ([POWER.md](POWER.md)).
 
 ### Storage
-- A permanent global atlas (`/atlas`, up to 512 KiB) is installed separately from Musette's device screen. It survives
-  route changes and removal; the active route (`/route`, 64 KiB) and its corridor (`/map`, 512 KiB) have separate limits.
-  The corridor's capacity calculation leaves room for the unused part of the atlas budget and at least 1 MiB for rides.
-  Atlas replacement needs additional temporary flash space and is acknowledged only after successful storage.
+- Three map files with their own limits: the route (`/route`, 64 KiB), its corridor map (`/map`, 512 KiB) and the
+  atlas (`/atlas`, 512 KiB, OCAT v1 or v2, the version told in the handshake), which survives route changes. The
+  corridor's room leaves the unused part of the atlas budget and 1 MiB for rides. A new atlas is written beside the
+  old one and renamed over it: an interrupted install keeps the old one.
 - The whole 7.8 MB littlefs `storage` partition is ours, after a verified backup (`dump/<mac>/storage.orig.bin`) and the
   vendor's 24 rides extracted as FIT (`tools/reverse/vendor_fit.py`). Back to the vendor:
   `tools/flash.py --restore-vendor --storage dump/<mac>/storage.orig.bin` (checked on the device).
@@ -63,8 +68,6 @@ What the firmware is for, the rules it follows, where it stands. Hardware and re
   the free blocks; the reserve keeps the storage from staying nearly full.
 
 ## UI rules
-Clickable prototype (source in [prototype/](prototype/)) is kept as an unpublished archive; `crates/ui` is the
-current interface.
 - Every screen shows what each of the 3 keys does, next to the key: bottom-right = main action (start, pause,
   resume, OK), bottom-left = menu / next, top-left = back / contextual. The 3 labels have the same size and a blue
   mark (the colour of the physical keys) on the key's side.
@@ -135,14 +138,15 @@ its page with "–".
   gradient with the rider on it, distance, D+ and average gradient left, gradient, VAM, time to the top. The
   climbs are found by Musette when it builds the route (crate `climbs`) and travel in the route file.
 - Distances under 1 km in metres ("850 m"), then km with one decimal.
-- A sensor missing at start takes no slot; a sensor lost mid-ride keeps its slot with "--" plus a banner: the
+- A sensor missing at start takes no slot; a sensor lost mid-ride keeps its slot with "–" plus a banner: the
   layout never moves during a ride.
 
 ## Features and settings
 | Feature | Status | Default |
 |---|---|---|
 | Off-route alert (banner, distance in the top bar) | done | on |
-| Off-route beep, dashed line back to the route | later | beep configurable |
+| Off-route beep | done, configured in Musette | on |
+| Dashed line back to the route | later | |
 | Climbs (list, live climb page) | done | on |
 | Climb ahead alert | later | on |
 | Page auto-scroll | done, toggled on the device | interval in the app |
@@ -151,13 +155,14 @@ its page with "–".
 | Night theme from sunset to sunrise (from the GPS position) | done | on |
 | Backlight from the ambient light sensor | done, curve to tune on the road | on |
 | Auto-pause (timer stops below the speed threshold) | done, configured in Musette | on, 1.5 km/h |
-| Start reminder ("tu roules, démarrer ?"), never starts on its own | later | on |
+| Start reminder ("tu roules, démarrer ?"), never starts on its own | done, configured in Musette | on |
 | Turn announcements (cues precomputed by the app) | later | off |
 | Laps | later | off |
 | Strava segments (needs a Live Segments licence) | maybe | off |
 
 ## Corridor map around the route
-No global map, but a map restricted to the loaded route fits the CC600 (in the firmware since 2026-10-23):
+No detailed global map (only the coarse atlas beneath), but a detailed map restricted to the loaded route fits the
+CC600 (in the firmware since 2026-10-23):
 - **One route at a time**, so the storage stays bounded: the map is stored in `/map` for the route it was made for
   (a map for another route is refused, or removed when the route changes).
 - **Prepared off the device**: OSM vector tiles clipped to a corridor (500 m to 2 km) and projected by Musette, as
@@ -170,21 +175,9 @@ No global map, but a map restricted to the loaded route fits the CC600 (in the f
   the device.
 
 ## MVP
-Done:
-- FIT recording that survives a crash or an empty battery; interrupted rides closed and offered again.
-- GPS time written back to the nRF RTC; time zone as a POSIX rule with summer time.
-- Barometric altitude and D+ ([ALTITUDE.md](ALTITUDE.md)).
-- The screens and keys of `crates/ui`, after the prototype.
-- Routes from Musette (BLE) or USB, the map page, the climbs, the free ride.
-- Settings in flash (`settings-cc600`), changed from Musette.
-- BLE sensors (heart rate, speed / cadence, power and its calibration), their batteries shown, a low one told
-  and written in the ride.
-- Rides listed, sent to Musette and acknowledged.
-- Automatic power off when still, during a ride or left on after it; a full storage handled.
-
-To do:
-- **Beeps** for the alerts (off route, sensor lost, low battery) and key feedback, each with a message on screen;
-  ride start, pause, resume and save already beep.
+Done: everything in [FEATURES.md](FEATURES.md). To do:
+- **Beeps** for the other alerts (sensor lost, low battery) and key feedback, each with a message on screen;
+  ride start, pause, resume and save already beep, and so do the off-route alert and the start reminder.
 - **GPS fix as early as possible**: hot start with the last position and the RTC time sent to the receiver
   (`$PAIR` aiding); later A-GNSS data from the app or Wi-Fi. Measured against the vendor with `tools/ttff.py`.
 - **Key lock** (see the UI rules).
@@ -220,5 +213,5 @@ Each one: what we know, why it matters, how to find out. Details in [REVERSE_NOT
 8. **Panel readable in sunlight with the backlight off?** Sets the backlight strategy. How: outside, backlight at 0.
 
 ## Out of scope
-- Global maps (Mapsforge style), on-device routing and turn-by-turn recalculation.
+- Detailed global maps (Mapsforge style), on-device routing and turn-by-turn recalculation.
 - An OTA update path is needed once other people install the firmware (with a safe fallback): not before.

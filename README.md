@@ -9,7 +9,8 @@
 
 [![Codecov](https://codecov.io/gh/enavarro222/opencc600/branch/main/graph/badge.svg)](https://codecov.io/gh/enavarro222/opencc600)
 
-Open firmware for the **GEOID CC600** bike computer, also running on the **GEOID CC700**. Written in Rust
+Open firmware for the **GEOID CC600** bike computer, also running on the **GEOID CC700** and **CC700 Pro**
+(one image for all three). Written in Rust
 (`no_std`, esp-hal + Embassy); the hardware layer is a rewrite based on
 [c606-oss](https://github.com/HighwayStar/c606-oss). The companion app is
 [Musette](https://github.com/enavarro222/musette).
@@ -46,8 +47,9 @@ Try the real firmware in your browser, on an emulated device (in French too): **
 | Device | Status |
 |---|---|
 | GEOID CC600 | **Supported**, ridden |
-| GEOID CC700 | **Runs, not ridden yet**: same board, larger screen, same build ([docs/CC700.md](docs/CC700.md)) |
-| GEOID CC700 Pro, Magene C606 / C606 Pro / C706 | **Not supported** (touch screen, eMMC): see [c606-oss](https://github.com/HighwayStar/c606-oss) |
+| GEOID CC700 | **Runs, not ridden yet**: same board, larger screen ([docs/CC700.md](docs/CC700.md)) |
+| GEOID CC700 Pro | **Runs, not ridden yet**: other board (octal PSRAM, eMMC, touch on the key labels) ([docs/CC700PRO.md](docs/CC700PRO.md)) |
+| Magene C606 / C606 Pro / C706 | **Not supported**: see [c606-oss](https://github.com/HighwayStar/c606-oss) |
 
 Each was tested on one unit only.
 
@@ -59,17 +61,20 @@ Plug the device in over USB-C. Everything goes through that cable; no button to 
    `esptool -p /dev/ttyACM0 -b 921600 read-flash 0 ALL dump/flash_full.bin` (about 90 s).
 2. Build the image ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#build-and-flash)), then flash it:
    `tools/flash.py dump/opencc600.bin`. It writes the OTA slot the vendor firmware does not use, backs up then
-   erases the vendor's storage partition, and keeps every backup in `dump/<mac>/`. `tools/flash.py --status` shows
-   the device's state without writing anything.
-3. **Back to the vendor firmware**: `tools/flash.py --restore-vendor --storage dump/<mac>/storage.orig.bin`.
+   erases the vendor's storage partition, and keeps every backup in `dump/<mac>/`. The CC700 Pro has no such
+   partition: our data goes in one file on its eMMC, beside the vendor's. `tools/flash.py --status` shows the
+   device's state without writing anything.
+3. **Back to the vendor firmware**: `tools/flash.py --restore-vendor --storage dump/<mac>/storage.orig.bin`
+   (`--restore-vendor` alone on the CC700 Pro).
 
 ## Roadmap
 
 MVP status in [docs/PRODUCT.md](docs/PRODUCT.md#mvp). Next: battery life ([docs/POWER.md](docs/POWER.md)), faster
 GPS fix, more beeps and key lock, faster ride sync, ANT+ with real sensors. Later: Wi-Fi upload, a web tool to send
-routes from a browser. Done since: the OSM background map around the route, sent by Musette.
+routes from a browser. Done since: the OSM background map around the route and the atlas beneath it, sent by
+Musette.
 
-Out of scope: global maps and on-device routing.
+Out of scope: detailed global maps and on-device routing.
 
 ## Documentation
 
@@ -81,6 +86,7 @@ Out of scope: global maps and on-device routing.
 - [docs/POWER.md](docs/POWER.md): battery life.
 - [docs/REVERSE_NOTES.md](docs/REVERSE_NOTES.md): the hardware, as reverse engineered from the CC600.
 - [docs/CC700.md](docs/CC700.md): the CC700 against the CC600.
+- [docs/CC700PRO.md](docs/CC700PRO.md): the CC700 Pro, its other board and the port.
 - [docs/NRF_FIRMWARE.md](docs/NRF_FIRMWARE.md): the nRF co-processor's firmware.
 
 ## License

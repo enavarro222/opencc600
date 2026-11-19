@@ -12,12 +12,13 @@ verified on one unit on 2026-09-23 with the same vendor build `CC700Pro_V1.712`)
 
 **The CC700 Pro is not the CC600 board.** It is a Magene C606 Pro: same ESP32-S3 + nRF + Airoha GNSS, but an 8-bit
 panel bus on other pins, 8 MB octal PSRAM, a 4 GB eMMC instead of a flash `storage` partition, a touch panel, and a
-partition table with two 8 MB OTA slots. Our image does not run on it as is (wrong PSRAM mode, wrong panel bus, no
-storage partition), and `tools/flash.py` refuses its layout.
+partition table with two 8 MB OTA slots. Since 2026-11-18 our single image runs on it: the board is told at boot
+from the eFuses (`firmware/src/board.rs`), our littlefs is a file on the eMMC, `tools/flash.py` knows its layout,
+and a tap on a key's label clicks that key (2026-11-19). Not ridden yet.
 
 | | CC600 / CC700 | CC700 Pro | Impact on our firmware |
 |---|---|---|---|
-| SPU ID (NVS `Res1Page11`) | 345 / 389 | **390** (FCC 2A2L5-390), model `CC700P`, SpuVersion 0x110d | `identity`: `CC700P` currently matches the `CC700` prefix test |
+| SPU ID (NVS `Res1Page11`) | 345 / 389 | **390** (FCC 2A2L5-390), model `CC700P`, SpuVersion 0x110d | `identity`: SPU ID 390 → `Model::Cc700Pro` (the `CC700` name prefix would match it too) |
 | PSRAM | 2 MB quad | **8 MB octal** (eFuse `PSRAM_CAP` 8M, AP_3v3) | `PsramMode::OctalSpi`; PSRAM pins 33..37 taken, so no 16-bit bus |
 | Flash | 16 MB (Puya / GigaDevice) | 16 MB GigaDevice `c8/4018`, DIO 80 MHz (header `4f`) | none |
 | Partitions | ota 2 × 4224K + `storage` 7800K | `ota_0` 0x020000 / `ota_1` 0x7F0000, **0x7D0000 (8000K) each, no `storage`** | storage elsewhere; flash tool layout table |
@@ -26,7 +27,7 @@ storage partition), and `tools/flash.py` refuses its layout.
 | Panel init | C606 table | C606 table byte for byte (`0x420322b8` in the vendor image, per c606-oss) | none |
 | Backlight | GPIO45 LEDC | GPIO45 LEDC | none |
 | GPIO43/44 | unused | plain outputs **driven high** by the vendor | mirror it before panel init |
-| Touch | none | I2C0 SDA 21 / SCL 12, 400 kHz; **CST328 at 0x5A** (FT6336 at 0x38 on other revisions) | optional, new |
+| Touch | none | I2C0 SDA 21 / SCL 12, 400 kHz; **CST328 at 0x5A** (FT6336 at 0x38 on other revisions) | `firmware/src/touch.rs`, polled every 20 ms (no interrupt line); `crates/gesture` |
 | nRF | UART2 42/41 115200 | same; firmware 1.8.17 on the c606-oss unit | none |
 | GNSS | UART0 1/0, 921600 | same pins, **115200** at boot (c606-oss auto-baud) | probe the rate |
 | Keys | 3 | 3 per c606-oss (the vendor image carries the 5-key code of the C706 too, as the C606 image does) | none |
@@ -135,8 +136,8 @@ What esp-hal 1.2.2 (our version) already offers: `PsramMode::OctalSpi`, the LCD_
 and an **SDMMC host driver** for the S3 (`esp_hal::sdmmc`, unstable). We use its blocking calls directly
 (`firmware/src/emmc.rs`); the `sdio` 0.5 crate's eMMC init is async only.
 
-Done: 1, 2, 3 (then replaced by 4), 4, 5, 6, and one image for every board (checked on the CC700 Pro and in the
-CC600 emulator tests, 2026-11-18). Next: 7.
+Done: 1, 2, 3 (then replaced by 4), 4, 5, 6, one image for every board (checked on the CC700 Pro and in the
+CC600 emulator tests, 2026-11-18) and the touch part of 7 (2026-11-19). Next: the rest of 7, then a ride.
 
 1. **Board selection** (`firmware/src/board.rs`): PSRAM mode, panel bus width and pins, GPIO43/44 high, GNSS rate,
    storage place. First a cargo feature `cc700pro`; now told at boot from the eFuse PSRAM capacity (`PSRAM_CAP`:
@@ -153,5 +154,6 @@ CC600 emulator tests, 2026-11-18). Next: 7.
 5. **Identity**: SPU ID 390 → `Model::Cc700Pro`, name `OpenCC700P XXXX` (test the SPU ID, not the name prefix).
 6. **Flash tool**: the CC700 Pro layout (`ota_1` 0x7F0000, 0x7D0000; no `storage` partition to back up or
    erase; the image may take a whole slot).
-7. **Later**: touch (CST328) if the UI wants it; nRF frames to re-check (version, light tags, any IMU frames), as
+7. **Touch** (CST328): done, a tap on a key's label clicks that key; swipes and long presses are only logged.
+   **Later**: nRF frames to re-check (version, light tags, any IMU frames), as
    for the CC700.

@@ -6,7 +6,8 @@ field) is in [DEV_PROCESS.md](DEV_PROCESS.md), the hardware in [REVERSE_NOTES.md
 ## Code layout
 
 [firmware/](../firmware/) is a standalone Cargo project for the Xtensa target (`esp` toolchain from `espup`). Its
-`src/` is the board layer (panel, storage, BLE, ANT+, GNSS UART); `src/bin/opencc600/` the application that wires
+`src/` is the board layer (`board.rs`: which board, from the eFuse PSRAM capacity; panel, storage, eMMC, touch,
+BLE, ANT+, GNSS UART); `src/bin/opencc600/` the application that wires
 the crates below to it: `main.rs` (boot and main loop), the tasks (`nrf.rs`, `receiver.rs`, `usb.rs` for the test
 hook) and one module per concern (`ride.rs`, `trip_log.rs`, `route_file.rs`, `pairing.rs`, `config.rs`, `app.rs`
 for the companion app, `screen.rs`).
@@ -28,8 +29,12 @@ tested on a PC with `cargo test`:
   tested on synthetic rides; see [ALTITUDE.md](ALTITUDE.md).
 - [crates/sensors/](../crates/sensors/): BLE GATT measurements and ANT+ pages of the cycling sensors decoded, the
   ANT+ channels kept open, rates from cumulative revolution counts, the power meter's calibration.
-- [crates/identity/](../crates/identity/): which device this is (CC600 or CC700, from the vendor's factory data in the
-  `nvs` partition) and its Bluetooth name and address, from the MAC address (`OpenCC700 AEA8`).
+- [crates/identity/](../crates/identity/): which device this is (CC600, CC700 or CC700 Pro, from the vendor's
+  factory data in the `nvs` partition) and its Bluetooth name and address, from the MAC address (`OpenCC700 AEA8`).
+- [crates/fat32/](../crates/fat32/): just enough FAT32 to keep our littlefs in one file of the CC700 Pro's eMMC,
+  writing nothing else of the vendor's volume.
+- [crates/gesture/](../crates/gesture/): taps, long presses and swipes from the touch panel's points.
+- [crates/remote/](../crates/remote/): BLE remotes (HID over GATT), their buttons learned for the device's keys.
 - [crates/companion/](../crates/companion/): the BLE link with Musette (settings, routes, rides listed, read and
   acknowledged), in the frames of `protocol-cc600`.
 - [crates/status/](../crates/status/): the device's state from the nRF and the GNSS receiver (battery, RTC,
@@ -141,7 +146,8 @@ how to build it and where its code lives: [docs/demo/README.md](demo/README.md).
 
 Day to day:
 - `tools/flash.py`: writes an app image to the OTA slot the vendor firmware does not boot, then an `otadata` that
-  boots it, after checking the device has the known CC600 / CC700 partition layout; `--status` shows what each slot
+  boots it, after checking the device has the known CC600 / CC700 or CC700 Pro partition layout (the Pro has no
+  storage partition: what follows about it does not apply); `--status` shows what each slot
   holds and which one boots; keeps each device's backups in `dump/<mac>/` (eFuse MAC); saves the original
   otadata once (`dump/<mac>/otadata.orig.bin`), `--restore-vendor` writes it back (`--storage
   dump/<mac>/storage.orig.bin` also puts the vendor storage partition back). When the storage partition holds the
