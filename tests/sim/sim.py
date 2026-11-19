@@ -1,11 +1,12 @@
-"""The firmware on an emulated CC600 (esp32sim, the fork with the CC600 board, as the demo): the same ELF as on the
-device, run natively faster than real time, driven by an esp32sim action script. Its virtual BLE central plays the
-companion app: frames of protocol-cc600 written with `ble write-cmd`, the device's answers logged as notifications.
+"""The firmware on an emulated CC600, or CC700 Pro (esp32sim, the fork with their boards, as the demo): the same ELF
+as on the device, run natively faster than real time, driven by an esp32sim action script. Its virtual BLE central
+plays the companion app: frames of protocol-cc600 written with `ble write-cmd`, the device's answers logged as
+notifications.
 
 Needs: esp32sim (the fork's release named by tools/demo/esp32sim.rev, fetched once; or built, `cargo build --release
 -p esp32sim` in the fork, path in $ESP32SIM_BIN, default ../esp32sim/target/release/esp32sim), the S3 mask ROM
 ($ESP32SIM_ROM_DIR, or docs/demo/rom/ after `tools/demo/build.sh`), the firmware built (`cargo build --release` in
-firmware/) and espflash for its image.
+firmware/) and espflash for its image; for the CC700 Pro also mkfs.fat (dosfstools) for its eMMC.
 """
 import os
 import re
@@ -18,7 +19,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ELF = ROOT / "firmware/target/xtensa-esp32s3-none-elf/release/opencc600"
-PARTITIONS = ROOT / "tools/demo/partitions.csv"
+PARTITIONS = {"cc600": ROOT / "tools/demo/partitions.csv", "cc700pro": ROOT / "tools/demo/partitions-cc700pro.csv"}
+# The CC700 Pro (docs/CC700PRO.md): its eFuse PSRAM_CAP 1 (8 MB, what firmware/src/board.rs reads: block 1 word 4,
+# bits 4:3) and its eMMC's pins, CLK, CMD, D0..D3.
+PRO_EFUSES = "0x60007054: 00000008\n"
+PRO_EMMC_PINS = "13,14,16,17,18,15"
 
 # the companion service (firmware/src/ble/mod.rs): the GATT table is ours, so its handles are stable; the discovery
 # at the start of each run checks them. After the GAP service (its Central Address Resolution with trouble-host's
@@ -55,14 +60,27 @@ def rom() -> Path | None:
     return None
 
 
-def flash_image(out: Path) -> Path:
-    """The firmware as a clean flash image: bootloader, partition table, app, blank storage (tools/demo/build.sh)."""
+def flash_image(out: Path, board: str = "cc600") -> Path:
+    """The firmware as a clean flash image: bootloader, the board's partition table, app, blank storage
+    (tools/demo/build.sh)."""
     merged = out / "merged.bin"
     subprocess.run(["espflash", "save-image", "--chip", "esp32s3", "--flash-size", "16mb", "--merge",
-                    "--partition-table", str(PARTITIONS), str(ELF), str(merged)], check=True, capture_output=True)
+                    "--partition-table", str(PARTITIONS[board]), str(ELF), str(merged)],
+                   check=True, capture_output=True)
     data = merged.read_bytes().rstrip(b"\xff")
     image = out / "flash.bin"
     image.write_bytes(data + b"\xff" * (-len(data) % 4096))
+    return image
+
+
+def emmc_image(out: Path) -> Path:
+    """A blank eMMC for the CC700 Pro: one FAT32 volume without a partition table, 4 KiB clusters, as the vendor's
+    (docs/CC700PRO.md); 512 MiB, sparse (the device's is 3.6 GB)."""
+    image = out / "emmc.img"
+    with open(image, "wb") as f:
+        f.truncate(512 << 20)
+    subprocess.run(["mkfs.fat", "-F", "32", "-s", "8", "-S", "512", "-n", "CC700PRO", str(image)], check=True,
+                   capture_output=True)
     return image
 
 
@@ -130,11 +148,18 @@ class Run:
 
 
 def run(script: Script, out: Path, image: Path, max_seconds: float, psram_mb: int = 2,
-        tft_png: Path | None = None, stop_after: float = 3.0) -> Run:
+        tft_png: Path | None = None, stop_after: float = 3.0, emmc: Path | None = None) -> Run:
     """Runs the firmware with `script`, until its `stop` (or `max_seconds` emulated), with the CC600's 2 MB of PSRAM
-    unless told otherwise."""
+    unless told otherwise. With `emmc` (`emmc_image`), on a CC700 Pro: its eFuses, its 8 MB of PSRAM and that eMMC,
+    written through."""
     (out / "script.txt").write_text(script.text(stop_after=stop_after))
-    cmd = [str(esp32sim()), "--chip", "s3", "--board", "cc600", "--boot", "rom", "--rom", str(rom()),
+    board = ["--board", "cc600"]
+    if emmc is not None:
+        (out / "efuses.txt").write_text(PRO_EFUSES)
+        psram_mb = 8
+        board = ["--board", "cc700pro", "--efuse-regs", str(out / "efuses.txt"),
+                 "--sd-rw", str(emmc), "--sd-pins", PRO_EMMC_PINS, "--sd-mmc"]
+    cmd = [str(esp32sim()), "--chip", "s3", *board, "--boot", "rom", "--rom", str(rom()),
            "--flash-image", str(image), "--elf", str(ELF), "--flash-mb", "16", "--psram-mb", str(psram_mb), "--ble",
            "--script", str(out / "script.txt"), "--max-seconds", str(max_seconds), "--console", "usb", "--no-dump"]
     if tft_png is not None:
@@ -155,4 +180,17 @@ def missing() -> str | None:
         return "firmware not built (cargo build --release in firmware/)"
     if not shutil.which("espflash"):
         return "espflash not installed"
+    return None
+
+
+def pro_missing() -> str | None:
+    """What this machine lacks to run the emulated CC700 Pro, if anything: an esp32sim with its board (the eMMC on
+    `--sd-pins`), mkfs.fat."""
+    if why := missing():
+        return why
+    usage = subprocess.run([str(esp32sim()), "--help"], capture_output=True, text=True)
+    if "--sd-pins" not in usage.stdout + usage.stderr:
+        return "this esp32sim has no CC700 Pro board (an older release: build the fork, ESP32SIM_BIN)"
+    if not shutil.which("mkfs.fat"):
+        return "mkfs.fat not installed (dosfstools)"
     return None

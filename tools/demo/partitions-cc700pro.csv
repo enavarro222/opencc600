@@ -1,0 +1,9 @@
+# The CC700 Pro's partition table (read on the device, docs/CC700PRO.md), for the emulated CC700 Pro: two 8000K OTA
+# slots, no storage partition (our littlefs is a file on its eMMC).
+# Name,     Type, SubType,  Offset,   Size
+nvs,        data, nvs,      0x9000,   0x4000
+otadata,    data, ota,      0xd000,   0x2000
+phy_init,   data, phy,      0xf000,   0x1000
+coredump,   data, coredump, 0x10000,  0x10000
+ota_0,      app,  ota_0,    0x20000,  0x7d0000
+ota_1,      app,  ota_1,    0x7f0000, 0x7d0000
