@@ -111,6 +111,23 @@ class Script:
         self.lines.append(f"{self.t:.3f} {line}")
         self.t += then
 
+    def press(self, key: int, then: float = 0.1, ms: int = 100):
+        """A key pressed by hand, through the nRF model's key frames: 0 top left, 1 bottom left, 2 bottom right. Under
+        500 ms a click, then a long press."""
+        self.at(f"press key{key} {ms}", then)
+
+    def gnss(self, lat: float, lon: float, kmh: float = 0.0, course_deg: float = 0.0, alt_m: float = 150.0,
+             then: float = 0.1):
+        """Where the GNSS receiver model is from now on (degrees, km/h): its NMEA, once a second, gives the fix (3 s
+        after the receiver is powered) and the time. `nofix()` takes it away."""
+        self.at(f"board gnss {lat} {lon} {alt_m} {kmh} {course_deg}", then)
+
+    def nofix(self, then: float = 0.1):
+        self.at("board gnss nofix", then)
+
+    def wait(self, seconds: float):
+        self.t += seconds
+
     def write(self, op: int, payload: bytes = b"", then: float = 0.1):
         self.seq = (self.seq + 1) % 256
         self.at(f"ble write-cmd {RX} {frame(op, self.seq, payload).hex()}", then)

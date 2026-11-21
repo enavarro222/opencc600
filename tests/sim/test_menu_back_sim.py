@@ -16,17 +16,16 @@ def test_back_from_the_rides_screen_reaches_home(tmp_path):
     script.at("serial set auto_off_min 0")
     script.at("serial set auto_pause off")
     # a ride, finished: the last one, resumable from the rides screen
-    script.at("serial fix 450000000 50000000 3000 0", then=0.5)
-    script.at(f"serial key {OK} click", then=1.0)  # start
-    for _ in range(19):  # over 3 min: not an empty ride (EMPTY_RIDE_S)
-        script.at("serial fix 450000000 50000000 3000 0", then=10.0)
-    script.at(f"serial key {OK} click", then=0.5)  # pause
-    script.at(f"serial key {NEXT} click", then=0.5)  # finish...
-    script.at(f"serial key {OK} click", then=1.0)  # ...confirmed
-    script.at(f"serial key {OK} click", then=0.5)  # end screen: home
+    script.gnss(45.0, 5.0, kmh=10.8, then=0.5)
+    script.press(OK, then=1.0)  # start
+    script.wait(190)  # over 3 min: not an empty ride (EMPTY_RIDE_S)
+    script.press(OK, then=0.5)  # pause
+    script.press(NEXT, then=0.5)  # finish...
+    script.press(OK, then=1.0)  # ...confirmed
+    script.press(OK, then=0.5)  # end screen: home
 
     def key(k):
-        script.at(f"serial key {k} click", then=0.5)
+        script.press(k, then=0.5)
         script.at("serial screen ?", then=0.2)
 
     key(NEXT)  # menu: sensors

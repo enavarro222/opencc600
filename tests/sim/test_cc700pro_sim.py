@@ -89,9 +89,9 @@ def test_a_paused_ride_reopened_at_power_on_leaves_the_ble_controller_its_ram(tm
     script.at("board usb off")
     script.at("board battery 80 3900", then=5.0)
     script.at("serial set auto_pause off")
-    script.at("serial fix 450000000 50000000 0 0", then=0.5)  # the time, to start a ride
-    script.at("serial key 2 click", then=2.0)  # start
-    script.at("serial key 2 click", then=1.0)  # pause
+    script.gnss(45.0, 5.0, then=0.5)  # the time, to start a ride
+    script.press(2, then=2.0)  # start
+    script.press(2, then=1.0)  # pause
     first = boot(tmp_path, script, emmc)
     assert internal_free_for_ble(first) >= BLE_CONTROLLER_BYTES
 

@@ -49,15 +49,12 @@ def climb_page(tmp_path, route, position, name):
     script.at(f"ble subscribe {sim.TX_CCCD}", then=0.3)
     script.write(sim.HELLO, then=0.5)
     script.send_file(sim.ROUTE, route)
-    script.at("serial key 2 click", then=1.0)  # start the ride
-    script.at("serial key 1 click", then=0.5)  # Map -> Essential
-    script.at("serial key 1 click", then=0.5)  # Essential -> Climbs
-    script.at("serial screen ?", then=0.5)
     if position is not None:
-        lat, lon = position
-        script.at(f"serial fix {lat} {lon} 3000 0", then=0.5)
-    else:
-        script.t += 0.5
+        script.gnss(*position, kmh=10.8)
+    script.press(2, then=1.0)  # start the ride
+    script.press(1, then=0.5)  # Map -> Essential
+    script.press(1, then=0.5)  # Essential -> Climbs
+    script.at("serial screen ?", then=2.0)  # a fix or two from the receiver
     run = sim.run(script, out, sim.flash_image(out), max_seconds=script.t + 1, tft_png=screenshot, stop_after=0.5)
     assert not run.lines(r"PANIC|panicked"), "the firmware panicked: see run.log"
     assert run.lines(r"screen Ride Climbs"), f"did not reach the climbs page: see {out / 'run.log'}"
@@ -75,9 +72,9 @@ def non_background_pixels(image, box=(190, 117, 228, 164)):
 
 def test_climb_distance_needs_an_on_route_fix_on_the_emulated_device(tmp_path):
     route = sim.climbs_route(tmp_path)
-    on_route = climb_page(tmp_path, route, (434_500_000, 20_500_000), "on-route")
+    on_route = climb_page(tmp_path, route, (43.45, 2.05), "on-route")
     no_fix = climb_page(tmp_path, route, None, "no-fix")
-    off_route = climb_page(tmp_path, route, (434_500_000, 21_000_000), "off-route")
+    off_route = climb_page(tmp_path, route, (43.45, 2.10), "off-route")
 
     assert non_background_pixels(on_route) > 0, "the on-route fix should draw the distance"
     assert non_background_pixels(no_fix) == 0, "the lost fix must hide the distance"

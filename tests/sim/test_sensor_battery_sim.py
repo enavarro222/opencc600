@@ -25,11 +25,10 @@ def test_a_low_strap_battery_is_told_and_recorded(tmp_path):
         page = hr_page(7, (i // 4) % 2 == 1, "0C0043") if i % 8 == 7 else hr_page(4, (i // 4) % 2 == 1)
         script.at(f"board ant {HR} {page}", then=0.25)
     # a ride: the battery written in it
-    script.at("serial fix 450000000 50000000 3000 0", then=0.5)
-    script.at("serial key 2 click", then=0.5)
+    script.gnss(45.0, 5.0, kmh=10.8, then=0.5)
+    script.press(2, then=0.5)
     for i in range(6):
-        script.at("serial fix 450000000 50000000 3000 0", then=0.5)
-        script.at(f"board ant {HR} {hr_page(7, i % 2 == 1, '0C0043')}", then=0.5)
+        script.at(f"board ant {HR} {hr_page(7, i % 2 == 1, '0C0043')}", then=1.0)
     run = sim.run(script, tmp_path, sim.flash_image(tmp_path), max_seconds=script.t + 5)
 
     assert not run.lines(r"PANIC|panicked"), "the firmware panicked: see run.log"

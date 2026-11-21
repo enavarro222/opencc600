@@ -19,11 +19,11 @@ def test_switched_off_when_left_on_the_end_screen(tmp_path):
     script.at("board battery 80 3900", then=5.0)
     script.at("serial set auto_off_min 1")
     script.at("serial set auto_pause off")  # else still, the ride is auto-paused and its main key lifts that pause
-    script.at("serial fix 450000000 50000000 0 0", then=0.5)  # the time, to start a ride
-    script.at("serial key 2 click", then=2.0)  # start
-    script.at("serial key 2 click", then=0.5)  # pause
-    script.at("serial key 1 click", then=0.5)  # finish: an empty ride asks...
-    script.at("serial key 1 click", then=1.0)  # ...saved with the bottom left key
+    script.gnss(45.0, 5.0, then=0.5)  # still; the time, to start a ride
+    script.press(2, then=2.0)  # start
+    script.press(2, then=0.5)  # pause
+    script.press(1, then=0.5)  # finish: an empty ride asks...
+    script.press(1, then=1.0)  # ...saved with the bottom left key
     script.at("serial screen ?", then=75.0)
     # switched off on battery: no answer any more
     script.at("serial screen ?", then=2.0)
