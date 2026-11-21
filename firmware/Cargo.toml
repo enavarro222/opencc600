@@ -41,6 +41,10 @@ esp-backtrace = { version = "0.20.0", features = [
 # Logs on the USB serial JTAG only. Not `auto` (the default): on the ESP32-S3 its "is the USB used?" check reads
 # 0x6003_8000, the EP1 FIFO, not USB_DEVICE_INT_RAW (0x6003_8008): each log line popped bytes the host had sent
 # (the test hook's lines lost their start), and chose the UART (the GNSS receiver's) when the popped byte said so.
+# Known upstream: https://github.com/esp-rs/esp-hal/issues/6272, fixed by
+# https://github.com/esp-rs/esp-hal/pull/6273 (2026-09-07), but after 0.18.0 (2026-08-26), the last release on
+# 2026-11-21. Once a release carries #6273, upgrade and shorten this comment; keep `jtag-serial` anyway: the logs
+# belong on the USB, and the UART is the GNSS receiver's.
 esp-println = { version = "0.18.0", default-features = false, features = [
   "esp32s3",
   "log-04",
