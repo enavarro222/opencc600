@@ -38,7 +38,16 @@ esp-backtrace = { version = "0.20.0", features = [
   "panic-handler",
   "println",
 ] }
-esp-println = { version = "0.18.0", features = ["esp32s3", "log-04"] }
+# Logs on the USB serial JTAG only. Not `auto` (the default): on the ESP32-S3 its "is the USB used?" check reads
+# 0x6003_8000, the EP1 FIFO, not USB_DEVICE_INT_RAW (0x6003_8008): each log line popped bytes the host had sent
+# (the test hook's lines lost their start), and chose the UART (the GNSS receiver's) when the popped byte said so.
+esp-println = { version = "0.18.0", default-features = false, features = [
+  "esp32s3",
+  "log-04",
+  "jtag-serial",
+  "colors",
+  "critical-section",
+] }
 
 critical-section  = "1.2.0"
 embedded-graphics = "0.8.2"
