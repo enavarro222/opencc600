@@ -803,7 +803,7 @@ async fn main(spawner: Spawner) -> ! {
         if BENCH_MAP.try_take().is_some()
             && let Some(r) = route.as_ref()
         {
-            bench_map(&mut fb, r, bg_map.as_ref(), &view);
+            bench_map(&mut fb, r, bg_map.as_ref(), &view, &theme());
             shown = None;
         }
         let fix = state.fix.filter(|f| f.valid).and_then(|f| {

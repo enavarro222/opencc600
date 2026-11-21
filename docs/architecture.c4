@@ -145,10 +145,7 @@ model {
           link ../firmware/src/bin/opencc600/remote.rs
         }
 
-        route_file -[question]-> screen 'theme only'
         screen -> pairing 'POWER_3S, SPEED_SHOWN'
-        screen -[smell]-> usb 'FAKE_BATTERY: the display depends on the test hook (cycle)'
-        usb -[smell]-> screen 'BACKLIGHT, NIGHT (cycle)'
       }
 
       // ----- the hardware layer: firmware/src (lib opencc600_firmware)
@@ -253,7 +250,6 @@ model {
           description 'Just enough FAT32 for one fixed-size file'
         }
 
-        status -[question]-> fit 'FIT_EPOCH_OFFSET only'
       }
 
       // across the layers: only the ones with something to say, the others are generated
@@ -424,7 +420,7 @@ views {
 
   view application of cc600.esp32.bin {
     title '4. Application modules'
-    description 'The modules of the binary and their dependencies on each other, without the test hook and without main (which declares them all). Red: cycle to break'
+    description 'The modules of the binary and their dependencies on each other, without the test hook and without main (which declares them all)'
     include cc600.esp32.bin.*
     exclude cc600.esp32.bin.main
     exclude * where tag is #dev

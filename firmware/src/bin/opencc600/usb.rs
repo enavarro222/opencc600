@@ -1,7 +1,7 @@
 //! The test hook: the commands typed on the USB serial port (crates/test-hook), and what they change.
 
 use core::cell::{Cell, RefCell};
-use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use embassy_sync::blocking_mutex::Mutex;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
@@ -24,7 +24,7 @@ use crate::config::{SETTINGS, SETTINGS_CHANGED, settings};
 use crate::nrf::{NRF_COMMANDS, NRF_KEYS, SOUND_ON, log_key};
 use crate::receiver::{GNSS_POWER_LOST, GNSS_REQUESTS, GnssRequest, SIM_FIX_AT, sim_fix_active};
 use crate::route_file::{ROUTE_MAX, ROUTE_RECEIVED};
-use crate::screen::{BACKLIGHT, NIGHT};
+use crate::screen::{BACKLIGHT, FAKE_BATTERY, FAKE_NONE, NIGHT};
 use crate::{Fs, STATUS, STATUS_CHANGED};
 
 /// An ambient light level from USB (`light <raw>`), in place of the sensor's for the automatic backlight, until
@@ -101,12 +101,6 @@ pub(crate) fn storage_fill(fs: &Fs<'_>, left: usize) -> Option<usize> {
 /// Test hook (`power off dry`, until the next boot): a power off restarts the ESP32 instead of asking the nRF to cut
 /// it, which would stop the nRF's sensor stream (time, barometer) until a long press of the power key.
 pub(crate) static DRY_POWER_OFF: AtomicBool = AtomicBool::new(false);
-
-/// Test hook (`battery fake N`, `battery real`): the battery level shown, not the one measured (the charging screen's
-/// animation at full charge).
-pub(crate) static FAKE_BATTERY: AtomicU8 = AtomicU8::new(FAKE_NONE);
-
-pub(crate) const FAKE_NONE: u8 = u8::MAX;
 
 /// The screen shown, for the test hook, with what is selected on it: the menu entry, the sensor role, the entry
 /// of the scan screen, the ride page.

@@ -2471,7 +2471,6 @@ name = "status"
 version = "0.0.4"
 dependencies = [
  "altitude",
- "fit",
  "gnss",
  "nrf-link",
 ]

@@ -26,13 +26,18 @@ use crate::nrf::stream_lost;
 use crate::pairing::{POWER_3S, SPEED_SHOWN, sensor_values, sensors_view};
 use crate::ride::RideInfo;
 use crate::trip_log::TRIP_LOG_BYTES_PER_S;
-use crate::usb::{FAKE_BATTERY, FAKE_NONE};
 
 /// The night theme is shown: the `theme` setting, or from sunset to sunrise with `auto_night`.
 pub(crate) static NIGHT: AtomicBool = AtomicBool::new(false);
 
 /// The backlight set, percent.
 pub(crate) static BACKLIGHT: AtomicU8 = AtomicU8::new(0);
+
+/// Test hook (`battery fake N`, `battery real`): the battery level shown, not the one measured (the charging screen's
+/// animation at full charge).
+pub(crate) static FAKE_BATTERY: AtomicU8 = AtomicU8::new(FAKE_NONE);
+
+pub(crate) const FAKE_NONE: u8 = u8::MAX;
 
 pub(crate) fn theme() -> ui::Theme {
     if NIGHT.load(Ordering::Relaxed) { ui::NIGHT } else { ui::DAY }

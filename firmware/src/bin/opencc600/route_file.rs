@@ -14,7 +14,6 @@ use opencc600_firmware::panel::FrameBuffer;
 use alloc::vec::Vec;
 
 use crate::Fs;
-use crate::screen::theme;
 
 /// The route file, and the one being written (renamed over it once complete: a power cut keeps one of the two).
 pub(crate) const ROUTE_FILE: &str = "/route";
@@ -196,7 +195,13 @@ pub(crate) fn store_map(fs: &Fs<'_>, data: Vec<u8>, route_file: Option<&[u8]>) -
 /// The map page drawn on the route, at each zoom, with the background map and without (the test hook's
 /// `bench map`).
 #[allow(clippy::large_stack_frames, reason = "a view and a Ui copy, from main, on request of the test hook")]
-pub(crate) fn bench_map(fb: &mut FrameBuffer, r: &route::Route<'_>, m: Option<&route::map::Map<'_>>, view: &ui::View) {
+pub(crate) fn bench_map(
+    fb: &mut FrameBuffer,
+    r: &route::Route<'_>,
+    m: Option<&route::map::Map<'_>>,
+    view: &ui::View,
+    theme: &ui::Theme,
+) {
     let p = r.points().nth(r.info.count as usize / 3).unwrap();
     let mut ui = ui::Ui::new();
     ui.set_context(true, false, false, ui::Effort::None);
@@ -212,10 +217,10 @@ pub(crate) fn bench_map(fb: &mut FrameBuffer, r: &route::Route<'_>, m: Option<&r
     ui.key(ui::Key::BottomRight, ui::Press::Click, 0, &v);
     for _ in 0..ui::ZOOM_STEPS {
         let t = Instant::now();
-        ui::draw(fb, &ui, &v, Some(r), None, &theme()).unwrap();
+        ui::draw(fb, &ui, &v, Some(r), None, theme).unwrap();
         let draw = t.elapsed().as_millis();
         let t = Instant::now();
-        ui::draw(fb, &ui, &v, Some(r), m, &theme()).unwrap();
+        ui::draw(fb, &ui, &v, Some(r), m, theme).unwrap();
         let with_map = t.elapsed().as_millis();
         let t = Instant::now();
         let fix = Some(ui::nav::Fix {
@@ -234,11 +239,11 @@ pub(crate) fn bench_map(fb: &mut FrameBuffer, r: &route::Route<'_>, m: Option<&r
     }
     // what the rest costs: the map without the route, the Essential page, a clear
     let t = Instant::now();
-    ui::draw(fb, &ui, &v, None, None, &theme()).unwrap();
+    ui::draw(fb, &ui, &v, None, None, theme).unwrap();
     let no_route = t.elapsed().as_millis();
     ui.key(ui::Key::BottomLeft, ui::Press::Click, 0, &v);
     let t = Instant::now();
-    ui::draw(fb, &ui, &v, Some(r), None, &theme()).unwrap();
+    ui::draw(fb, &ui, &v, Some(r), None, theme).unwrap();
     let essential = t.elapsed().as_millis();
     let t = Instant::now();
     fb.clear(Rgb565::WHITE).unwrap();

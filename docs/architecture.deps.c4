@@ -103,6 +103,7 @@ model {
   cc600.esp32.bin.usb -> cc600.esp32.bin.pairing
   cc600.esp32.bin.usb -> cc600.esp32.bin.receiver
   cc600.esp32.bin.usb -> cc600.esp32.bin.route_file
+  cc600.esp32.bin.usb -> cc600.esp32.bin.screen
   cc600.esp32.bin.usb -> cc600.esp32.domain.gnss
   cc600.esp32.bin.usb -> cc600.esp32.domain.nrf_link
   cc600.esp32.bin.usb -> cc600.esp32.domain.remote

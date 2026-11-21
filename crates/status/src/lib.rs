@@ -184,7 +184,10 @@ impl Status {
     }
 }
 
+/// Seconds between the Unix epoch and the FIT one (1989-12-31 00:00:00 UTC), as in crates/fit.
+const FIT_EPOCH_OFFSET: u32 = 631_065_600;
+
 /// A time a FIT file can hold (after its epoch, 1989-12-31): an RTC never set starts at 2000 or earlier.
 fn unix_of(t: &RtcTime) -> Option<u32> {
-    u32::try_from(t.unix()).ok().filter(|&u| u > fit::FIT_EPOCH_OFFSET)
+    u32::try_from(t.unix()).ok().filter(|&u| u > FIT_EPOCH_OFFSET)
 }
