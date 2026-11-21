@@ -1,9 +1,13 @@
 // Architecture of opencc600 as it is, with what to change marked: LikeC4 model (https://likec4.dev).
 // View it: `npx likec4 start docs`.
 //
-// Plain (dashed) relations are code dependencies (`use`, Cargo), read from the code on 2026-11-19 and checked on
-// 2026-11-21; `wire` relations (solid) are the buses, radios and people; the runtime data flows (embassy channels and
-// signals) are in the dynamic views. Red arrows are dependencies to remove, amber ones to question.
+// Plain (dashed) relations are code dependencies (`use`, Cargo); `wire` relations (solid) are the buses, radios and
+// people; the runtime data flows (embassy channels and signals) are in the dynamic views. Red arrows are dependencies
+// to remove, amber ones to question.
+//
+// This file only states the code dependencies with something to say about them (a label, red, amber): the others are
+// in architecture.deps.c4, written from the code by `python3 tools/c4_deps.py` (CI: `--check`). Run it after a
+// change of `use` or Cargo.toml; the `link` of an element tells the script which code it is.
 // #dev and #test: the test hook, the trip log, the power-cut test; left out of the main views.
 
 specification {
@@ -137,39 +141,9 @@ model {
           link ../firmware/src/bin/opencc600/remote.rs
         }
 
-        main -> companion_glue
-        main -> config
-        main -> nrf
-        main -> pairing
-        main -> receiver
-        main -> remote_file
-        main -> ride
-        main -> route_file
-        main -> screen
-        main -> trip_log
-        main -> usb
-        companion_glue -> config
-        companion_glue -> route_file
-        pairing -> config
-        pairing -> remote_file
-        receiver -> nrf
-        ride -> config
-        ride -> nrf
-        ride -> pairing
         route_file -[question]-> screen 'theme only'
-        screen -> config
-        screen -> nrf
         screen -> pairing 'POWER_3S, SPEED_SHOWN'
-        screen -> ride
-        screen -> trip_log
         screen -[smell]-> usb 'FAKE_BATTERY: the display depends on the test hook (cycle)'
-        trip_log -> nrf
-        trip_log -> ride
-        usb -> config
-        usb -> nrf
-        usb -> pairing
-        usb -> receiver
-        usb -> route_file
         usb -[smell]-> screen 'BACKLIGHT, NIGHT (cycle)'
       }
 
@@ -219,8 +193,6 @@ model {
           link ../firmware/src/hil_storage.rs
         }
 
-        storage -> emmc
-        remote_link -> ble
         ant -[question]-> ble 'Paired, Current types: they belong in the sensors crate'
       }
 
@@ -278,102 +250,12 @@ model {
           description 'Just enough FAT32 for one fixed-size file'
         }
 
-        recorder -> altitude
-        recorder -> fit
-        recorder -> ride_store
-        status -> altitude
         status -[question]-> fit 'FIT_EPOCH_OFFSET only'
-        status -> gnss
-        status -> nrf_link
-        test_hook -> gnss
-        test_hook -> nrf_link
       }
 
-      // bin -> hal
-      bin.main -> hal.ant
-      bin.main -> hal.ble
-      bin.main -> hal.board
-      bin.main -> hal.emmc
-      bin.main -> hal.gnss_uart
-      bin.main -> hal.hil_storage
-      bin.main -> hal.panel
-      bin.main -> hal.storage
-      bin.main -> hal.touch
-      bin.nrf -> hal.ant
-      bin.pairing -> hal.ant
-      bin.pairing -> hal.ble
-      bin.receiver -> hal.gnss_uart
-      bin.remote_file -> hal.ble
-      bin.route_file -> hal.panel
-      bin.screen -> hal.ble
-      bin.screen -> hal.panel
-      bin.screen -> hal.storage
-      bin.trip_log -> hal.ant
-      bin.trip_log -> hal.ble
-      bin.usb -> hal.ant
-      bin.usb -> hal.ble
-      bin.usb -> hal.storage
+      // across the layers: only the ones with something to say, the others are generated
       bin.usb -> hal.remote_link 'BOND'
-      bin.companion_glue -> hal.storage
-
-      // bin -> domain
-      bin.companion_glue -> domain.companion
-      bin.companion_glue -> domain.fit
-      bin.companion_glue -> domain.ride_store
-      bin.main -> domain.companion
-      bin.main -> domain.gesture
-      bin.main -> domain.identity
-      bin.main -> domain.nrf_link
-      bin.main -> domain.recorder
-      bin.main -> domain.remote
-      bin.main -> domain.ride_store
-      bin.main -> domain.status
-      bin.main -> domain.ui
-      bin.nrf -> domain.nrf_link
-      bin.pairing -> domain.remote
-      bin.pairing -> domain.sensors
-      bin.pairing -> domain.ui
-      bin.receiver -> domain.altitude
-      bin.receiver -> domain.gnss
-      bin.receiver -> domain.nrf_link
-      bin.receiver -> domain.status
-      bin.remote_file -> domain.remote
-      bin.remote_file -> domain.ui
-      bin.ride -> domain.fit
-      bin.ride -> domain.gnss
-      bin.ride -> domain.nrf_link
-      bin.ride -> domain.recorder
-      bin.ride -> domain.ride_store
-      bin.ride -> domain.sensors
-      bin.ride -> domain.status
-      bin.ride -> domain.ui
-      bin.route_file -> domain.atlas_store
-      bin.route_file -> domain.ui
-      bin.screen -> domain.nrf_link
-      bin.screen -> domain.recorder
-      bin.screen -> domain.status
-      bin.screen -> domain.ui
-      bin.trip_log -> domain.gnss
-      bin.trip_log -> domain.ride_store
-      bin.trip_log -> domain.status
-      bin.usb -> domain.gnss
-      bin.usb -> domain.nrf_link
-      bin.usb -> domain.remote
-      bin.usb -> domain.ride_store
-      bin.usb -> domain.status
-      bin.usb -> domain.test_hook
-      bin.usb -> domain.ui
-
-      // hal -> domain (adapters)
-      hal.ant -> domain.nrf_link
-      hal.ant -> domain.sensors
       hal.ble -[question]-> domain.companion 'the session lives in the driver: move it to the application'
-      hal.ble -> domain.identity
-      hal.ble -> domain.remote
-      hal.ble -> domain.sensors
-      hal.remote_link -> domain.remote
-      hal.hil_storage -> domain.ride_store
-      hal.storage -> domain.fat32
     }
 
     nrf_chip = hardware 'nRF52810 co-processor' {
@@ -452,6 +334,7 @@ model {
       description 'On a real device over USB'
     }
     routeTool = tool 'route-tool' {
+      link ../crates/route-tool
       technology 'Rust, crates/route-tool'
       description 'GPX to .route, info, sim'
     }
@@ -475,29 +358,8 @@ model {
   musette.phone -> musette.shared.protocol
   musette.phone -> musette.shared.route
   musette.phone -> musette.shared.settings
-  cc600.esp32.domain.companion -> musette.shared.protocol
-  cc600.esp32.domain.companion -> musette.shared.route
-  cc600.esp32.domain.companion -> musette.shared.settings
-  cc600.esp32.domain.atlas_store -> musette.shared.route
-  cc600.esp32.domain.ui -> musette.shared.route
-  cc600.esp32.domain.ui -> musette.shared.settings
-  cc600.esp32.domain.test_hook -> musette.shared.route
   cc600.esp32.hal.ant -[question]-> musette.shared.settings 'a driver reading the settings'
-  cc600.esp32.hal.ble -> musette.shared.protocol
   cc600.esp32.hal.ble -[question]-> musette.shared.settings 'a driver reading the settings'
-  cc600.esp32.bin.companion_glue -> musette.shared.protocol
-  cc600.esp32.bin.companion_glue -> musette.shared.settings
-  cc600.esp32.bin.config -> musette.shared.settings
-  cc600.esp32.bin.main -> musette.shared.route
-  cc600.esp32.bin.main -> musette.shared.settings
-  cc600.esp32.bin.main -> musette.shared.protocol
-  cc600.esp32.bin.pairing -> musette.shared.settings
-  cc600.esp32.bin.remote_file -> musette.shared.settings
-  cc600.esp32.bin.ride -> musette.shared.settings
-  cc600.esp32.bin.route_file -> musette.shared.route
-  cc600.esp32.bin.route_file -> musette.shared.protocol
-  devTools.routeTool -> musette.shared.route
-  devTools.routeTool -> musette.shared.settings
   devTools.routeTool -> cc600.esp32.domain.ui 'renders the screens to PNG'
 }
 

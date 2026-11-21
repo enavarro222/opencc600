@@ -21,6 +21,13 @@ jobs:
 
       - run: make fmt-check
 
+  architecture:
+    name: Architecture model
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: make c4-check
+
   demo-page:
     name: Demo page tests
     runs-on: ubuntu-24.04
