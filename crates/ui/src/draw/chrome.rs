@@ -33,6 +33,11 @@ pub(super) fn banner<D: DrawTarget<Color = Rgb565>>(d: &mut D, b: &crate::Banner
 
 // --- bars --------------------------------------------------------------------------------------------------------
 
+/// A key's box colours, swapped while it is pressed ([`Ui::flashed`]).
+fn pressed((bg, fg): (Rgb565, Rgb565), flashed: bool) -> (Rgb565, Rgb565) {
+    if flashed { (fg, bg) } else { (bg, fg) }
+}
+
 pub(super) fn top_bar<D: DrawTarget<Color = Rgb565>>(
     d: &mut D,
     ui: &Ui,
@@ -40,7 +45,7 @@ pub(super) fn top_bar<D: DrawTarget<Color = Rgb565>>(
     v: &View,
     t: &Theme,
 ) -> Result<(), D::Error> {
-    let (bg, fg) = t.kind(hint.kind);
+    let (bg, fg) = pressed(t.kind(hint.kind), ui.flashed() == Some(crate::Key::TopLeft));
     fill(d, rect(0, 0, TOP_KEY - 1, TOP - 1), bg)?;
     fill(d, rect(0, 0, TOP_KEY - 1, KEY_MARK - 1), t.key_mark)?;
     key_label(d, hint.text, Style::new(&fonts::KEY, fg, bg), KEY_PAD, (KEY_MARK + TOP) / 2, Align::Left, TOP_KEY)?;
@@ -234,10 +239,11 @@ pub(super) fn bottom_bar<D: DrawTarget<Color = Rgb565>>(
 ) -> Result<(), D::Error> {
     // the labels sit in the middle of the box above the mark
     let cy = (BOTTOM + 1 + H - KEY_MARK) / 2;
-    for (hint, x0, x1, x, align) in
-        [(left, 0, BAR_LEFT - 1, KEY_PAD, Align::Left), (right, BAR_RIGHT, W - 1, W - KEY_PAD, Align::Right)]
-    {
-        let (bg, fg) = t.kind(hint.kind);
+    for (hint, key, x0, x1, x, align) in [
+        (left, crate::Key::BottomLeft, 0, BAR_LEFT - 1, KEY_PAD, Align::Left),
+        (right, crate::Key::BottomRight, BAR_RIGHT, W - 1, W - KEY_PAD, Align::Right),
+    ] {
+        let (bg, fg) = pressed(t.kind(hint.kind), ui.flashed() == Some(key));
         fill(d, rect(x0, BOTTOM + 1, x1, H - 1), bg)?;
         fill(d, rect(x0, H - KEY_MARK, x1, H - 1), t.key_mark)?;
         key_label(d, hint.text, Style::new(&fonts::KEY, fg, bg), x, cy, align, x1 - x0 + 1)?;

@@ -510,6 +510,9 @@ pub const BUILD: &str = concat!(env!("VERSION"), " ", env!("GIT_SHA"));
 /// A `Long` this soon after the last one of the same key is its repeat (the nRF sends one every ~200 ms).
 pub const LONG_REPEAT_MS: u64 = 600;
 
+/// How long a pressed key's box stays inverted ([`Ui::flashed`]): at least until the next redraw.
+pub const FLASH_MS: u64 = 150;
+
 /// The main key of a ride: a pause, or the automatic pause under way to lift.
 fn pause_key(view: &View) -> Hint {
     if view.ride.auto_paused {
@@ -840,6 +843,8 @@ pub struct Ui {
     still_since: Option<u64>,
     /// The key held long, and when its last `Long` came: the repeats are dropped.
     held: Option<(Key, u64)>,
+    /// The key last pressed and when, its box drawn inverted for [`FLASH_MS`]: the press is seen at once.
+    flash: Option<(Key, u64)>,
     scroll: bool,
     scroll_ms: u64,
     scrolled_at: u64,
@@ -892,6 +897,7 @@ impl Ui {
             auto_off_ms: 0,
             still_since: None,
             held: None,
+            flash: None,
             scroll: false,
             scroll_ms: SCROLL_MS,
             scrolled_at: 0,
@@ -1145,6 +1151,7 @@ impl Ui {
         use Key::*;
         use Press::*;
         use Screen::*;
+        self.flash = Some((key, now_ms));
         // a key while the automatic power off is announced only cancels it; any key restarts its delay
         let announced = self.auto_off_left(now_ms).is_some();
         if self.still_since.is_some() {
@@ -1402,6 +1409,9 @@ impl Ui {
     /// automatic power off's delay (the firmware pauses and keeps a ride in progress).
     pub fn tick(&mut self, now_ms: u64, ride: Option<bool>, view: &View) -> Option<Command> {
         use Screen::*;
+        if self.flash.is_some_and(|(_, at)| now_ms.saturating_sub(at) >= FLASH_MS) {
+            self.flash = None;
+        }
         if self.screen == Charging {
             self.charge_ms = (now_ms % CHARGE_CYCLE_MS) as u16;
         }
@@ -1545,6 +1555,12 @@ impl Ui {
             Key::BottomRight => 2,
         };
         (self.hints(view)[i].kind != Kind::Nothing).then_some(key)
+    }
+
+    /// The key just pressed (a key, the remote, a tap on its label), its box drawn inverted until a [`Ui::tick`]
+    /// [`FLASH_MS`] later.
+    pub fn flashed(&self) -> Option<Key> {
+        self.flash.map(|(k, _)| k)
     }
 
     /// Labels of the top left, bottom left and bottom right keys.
@@ -1796,6 +1812,19 @@ mod tests {
         ui.show_charging();
         assert_eq!(ui.key_at(10, 10, &v), None);
         assert_eq!(ui.key_at(200, 300, &v), None);
+    }
+
+    #[test]
+    fn a_pressed_key_flashes_until_a_tick_after_flash_ms() {
+        let mut ui = Ui::new();
+        let v = view();
+        assert_eq!(ui.flashed(), None);
+        ui.key(BottomLeft, Press::Click, 1_000, &v);
+        assert_eq!(ui.flashed(), Some(BottomLeft), "even as the screen changes");
+        ui.tick(1_000 + FLASH_MS - 1, None, &v);
+        assert_eq!(ui.flashed(), Some(BottomLeft));
+        ui.tick(1_000 + FLASH_MS, None, &v);
+        assert_eq!(ui.flashed(), None);
     }
 
     #[test]

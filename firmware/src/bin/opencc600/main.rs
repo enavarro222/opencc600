@@ -368,7 +368,14 @@ async fn main(spawner: Spawner) -> ! {
         let animated = ui.screen() == ui::Screen::Charging;
         // the app's ride requests are served while waiting: an iteration (and its redraw) for each piece of a ride
         // made a download 3 times slower
-        let wait = if animated { Duration::from_millis(25) } else { Duration::from_secs(1) };
+        // a pressed key's box is drawn inverted: the next iteration, after the pause below, puts it back
+        let wait = if ui.flashed().is_some() {
+            Duration::from_millis(0)
+        } else if animated {
+            Duration::from_millis(25)
+        } else {
+            Duration::from_secs(1)
+        };
         let sent = with_timeout(wait, async {
             loop {
                 // the request first: the nRF and the GNSS signal a change several times a second
@@ -538,6 +545,7 @@ async fn main(spawner: Spawner) -> ! {
             unplugged_at = None;
         }
         // the touch panel (CC700 Pro): a tap on a key's label clicks that key
+        TOUCHED.reset();
         while let Ok(g) = TOUCHES.try_receive() {
             let key = match g {
                 gesture::Gesture::Tap { x, y } => ui.key_at(x, y, &view),
@@ -910,7 +918,8 @@ async fn main(spawner: Spawner) -> ! {
             }
         }
         // At most 5 redraws per second (20 while animated); the nRF task keeps updating STATUS meanwhile, nothing is lost.
-        Timer::after(Duration::from_millis(if animated { 25 } else { 200 })).await;
+        // A touch ends the pause: its key's box shows pressed at once.
+        let _ = with_timeout(Duration::from_millis(if animated { 25 } else { 200 }), TOUCHED.wait()).await;
     }
 }
 
@@ -974,6 +983,8 @@ fn identify(flash: &mut FlashStorage<'_>) -> &'static identity::Identity {
 /// Gestures on the touch panel, for the main loop.
 static TOUCHES: embassy_sync::channel::Channel<CriticalSectionRawMutex, gesture::Gesture, 4> =
     embassy_sync::channel::Channel::new();
+/// A gesture is waiting in [`TOUCHES`]: wakes the main loop from its pause between redraws.
+static TOUCHED: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
 /// Polls the touch panel every 20 ms (the controller has no interrupt line wired) and tells the gestures.
 #[embassy_executor::task]
@@ -984,6 +995,7 @@ async fn touch_task(mut touch: Touch) {
         if let Some(g) = gestures.sample(Instant::now().as_millis(), touch.read()) {
             let _ = TOUCHES.try_send(g);
             STATUS_CHANGED.signal(());
+            TOUCHED.signal(());
         }
     }
 }
