@@ -1,0 +1,618 @@
+// Architecture of opencc600 as it is, with what to change marked: LikeC4 model (https://likec4.dev).
+// View it: `npx likec4 start docs`.
+//
+// Plain (dashed) relations are code dependencies (`use`, Cargo), read from the code on 2026-11-19 and checked on
+// 2026-11-21; `wire` relations (solid) are the buses, radios and people; the runtime data flows (embassy channels and
+// signals) are in the dynamic views. Red arrows are dependencies to remove, amber ones to question.
+// #dev and #test: the test hook, the trip log, the power-cut test; left out of the main views.
+
+specification {
+  element actor {
+    style {
+      shape person
+    }
+  }
+  element system
+  element container
+  element hardware {
+    style {
+      color slate
+    }
+  }
+  element layer {
+    style {
+      opacity 15%
+    }
+  }
+  element component
+  element crate {
+    style {
+      shape component
+    }
+  }
+  element tool {
+    style {
+      color muted
+    }
+  }
+
+  deploymentNode board {
+    style {
+      color slate
+    }
+  }
+  deploymentNode host {
+    style {
+      color muted
+    }
+  }
+
+  tag dev
+  tag test
+
+  // a bus, a radio link, a person using the thing: what runs, not what the code imports
+  relationship wire {
+    color sky
+    line solid
+  }
+  // a dependency that breaks the layering: to remove
+  relationship smell {
+    color red
+    line solid
+  }
+  // a dependency for very little: to question
+  relationship question {
+    color amber
+    line dashed
+  }
+}
+
+model {
+
+  rider = actor 'Rider' {
+    description 'Rides with the device on the handlebar: 3 keys (touch on the CC700 Pro), a 240x320 screen'
+  }
+
+  // ---------------------------------------------------------------- the device
+
+  cc600 = system 'CC600 / CC700 / CC700 Pro' {
+    description 'GEOID bike computers. One firmware image for all of them, the board told at boot from the eFuses'
+
+    esp32 = container 'ESP32-S3 firmware' {
+      technology 'Rust no_std, embassy, esp-hal, esp-radio + trouble-host'
+      description 'Our firmware: the ride UI, the recording, the route, BLE (sensors, remote, companion app)'
+
+      // ----- the application: firmware/src/bin/opencc600
+      bin = layer 'Application (bin opencc600)' {
+        description 'The tasks and the main loop: they wire the hardware layer to the domain crates. firmware/src/bin/opencc600'
+
+        main = component 'main' {
+          description 'Boot, the tasks spawned, then the main loop: inputs to the UI, commands carried out, redraw'
+          link ../firmware/src/bin/opencc600/main.rs
+        }
+        screen = component 'screen' {
+          description 'What the screens show (crates/ui), theme, backlight, the bring-up screens'
+          link ../firmware/src/bin/opencc600/screen.rs
+        }
+        usb = component 'usb (test hook)' {
+          #dev
+          description 'The commands typed on the USB serial port (crates/test-hook), and what they change'
+          link ../firmware/src/bin/opencc600/usb.rs
+        }
+        nrf = component 'nrf' {
+          description 'The nRF task on UART2 (interrupt executor): frames into the status, keys, commands sent'
+          link ../firmware/src/bin/opencc600/nrf.rs
+        }
+        receiver = component 'receiver' {
+          description 'The GNSS task on UART0: fixes into the status, output setup, time aiding'
+          link ../firmware/src/bin/opencc600/receiver.rs
+        }
+        ride = component 'ride' {
+          description 'The ride being recorded (crates/recorder) and the finished rides'
+          link ../firmware/src/bin/opencc600/ride.rs
+        }
+        trip_log = component 'trip_log' {
+          #dev
+          description 'The raw sensors in a CSV file, when asked for'
+          link ../firmware/src/bin/opencc600/trip_log.rs
+        }
+        route_file = component 'route_file' {
+          description '/route, /map and the atlas: stored, loaded, the background map drawn'
+          link ../firmware/src/bin/opencc600/route_file.rs
+        }
+        companion_glue = component 'app' {
+          description 'What the companion app reads and changes: settings, route, rides (companion::Device)'
+          link ../firmware/src/bin/opencc600/app.rs
+        }
+        config = component 'config' {
+          description '/settings: loaded at boot, changed by the app, the screens or the test hook'
+          link ../firmware/src/bin/opencc600/config.rs
+        }
+        pairing = component 'pairing' {
+          description 'The sensors (BLE and ANT+): pairing, power meter calibration, the values shown'
+          link ../firmware/src/bin/opencc600/pairing.rs
+        }
+        remote_file = component 'remote' {
+          description '/remote: the remote paired, its bond and its learned buttons'
+          link ../firmware/src/bin/opencc600/remote.rs
+        }
+
+        main -> companion_glue
+        main -> config
+        main -> nrf
+        main -> pairing
+        main -> receiver
+        main -> remote_file
+        main -> ride
+        main -> route_file
+        main -> screen
+        main -> trip_log
+        main -> usb
+        companion_glue -> config
+        companion_glue -> route_file
+        pairing -> config
+        pairing -> remote_file
+        receiver -> nrf
+        ride -> config
+        ride -> nrf
+        ride -> pairing
+        route_file -[question]-> screen 'theme only'
+        screen -> config
+        screen -> nrf
+        screen -> pairing 'POWER_3S, SPEED_SHOWN'
+        screen -> ride
+        screen -> trip_log
+        screen -[smell]-> usb 'FAKE_BATTERY: the display depends on the test hook (cycle)'
+        trip_log -> nrf
+        trip_log -> ride
+        usb -> config
+        usb -> nrf
+        usb -> pairing
+        usb -> receiver
+        usb -> route_file
+        usb -[smell]-> screen 'BACKLIGHT, NIGHT (cycle)'
+      }
+
+      // ----- the hardware layer: firmware/src (lib opencc600_firmware)
+      hal = layer 'Hardware layer (lib opencc600_firmware)' {
+        description 'Drivers and radios of the boards; to become the cc600-board crate. firmware/src'
+
+        board = component 'board' {
+          description 'What differs between the boards, told at boot'
+          link ../firmware/src/board.rs
+        }
+        panel = component 'panel' {
+          description 'ST7789 240x320 on the LCD_CAM i8080 bus (16 or 8 data lines)'
+          link ../firmware/src/panel.rs
+        }
+        touch = component 'touch' {
+          description 'CC700 Pro touch controller on I2C0, polled'
+          link ../firmware/src/touch.rs
+        }
+        emmc = component 'emmc' {
+          description 'CC700 Pro eMMC on the SDMMC host'
+          link ../firmware/src/emmc.rs
+        }
+        storage = component 'storage' {
+          description 'Our littlefs: a flash partition, or one file on the vendor FAT32 eMMC'
+          link ../firmware/src/storage.rs
+        }
+        gnss_uart = component 'gnss_uart' {
+          description 'UART0 to the Airoha receiver, 921600 8N1'
+          link ../firmware/src/gnss_uart.rs
+        }
+        ble = component 'ble' {
+          description 'BLE central (sensors, remote) and peripheral (companion app); also hosts the companion session'
+          link ../firmware/src/ble/mod.rs
+        }
+        remote_link = component 'ble::remote_link' {
+          description 'The BLE HID remote: bonding, reports to presses'
+          link ../firmware/src/ble/remote_link.rs
+        }
+        ant = component 'ant' {
+          description 'ANT+ sensors through the nRF radio, fed to sensors::ant'
+          link ../firmware/src/ant.rs
+        }
+        hil_storage = component 'hil_storage' {
+          #test
+          description 'Power-cut test of the ride store (feature hil-storage only)'
+          link ../firmware/src/hil_storage.rs
+        }
+
+        storage -> emmc
+        remote_link -> ble
+        ant -[question]-> ble 'Paired, Current types: they belong in the sensors crate'
+      }
+
+      // ----- the domain: crates/, hardware independent, tested on the PC
+      domain = layer 'Domain crates (crates/)' {
+        description 'no_std, hardware independent, unit tested on the PC (stable toolchain)'
+
+        ui = crate 'ui' {
+          description 'The screens, what the keys do on each, their drawing: the biggest crate by far'
+        }
+        companion = crate 'companion' {
+          description 'The session with Musette: frames in, answers out; the firmware only moves the bytes'
+        }
+        recorder = crate 'recorder' {
+          description 'A ride as a FIT file written as it goes'
+        }
+        ride_store = crate 'ride-store' {
+          description 'Rides on littlefs: append, finish, list'
+        }
+        atlas_store = crate 'atlas-store' {
+          description 'The permanent atlas file'
+        }
+        fit = crate 'fit' {
+          description 'FIT activity writer, no allocation'
+        }
+        altitude = crate 'altitude' {
+          description 'Kalman filter: barometer + GNSS altitude'
+        }
+        gnss = crate 'gnss' {
+          description 'NMEA 0183 for the AG3352Q'
+        }
+        nrf_link = crate 'nrf-link' {
+          description 'The UART protocol with the nRF co-processor'
+        }
+        sensors = crate 'sensors' {
+          description 'BLE GATT and ANT+ cycling sensors decoded, rates'
+        }
+        remote = crate 'remote' {
+          description 'BLE HID remote: report map, presses, learned buttons, /remote'
+        }
+        status = crate 'status' {
+          description 'The device state from the nRF and the GNSS, and the time'
+        }
+        test_hook = crate 'test-hook' {
+          #dev
+          description 'The USB serial commands parsed'
+        }
+        identity = crate 'identity' {
+          description 'Which device this is (factory data), its BLE name'
+        }
+        gesture = crate 'gesture' {
+          description 'Taps and swipes from polled touch points'
+        }
+        fat32 = crate 'fat32' {
+          description 'Just enough FAT32 for one fixed-size file'
+        }
+
+        recorder -> altitude
+        recorder -> fit
+        recorder -> ride_store
+        status -> altitude
+        status -[question]-> fit 'FIT_EPOCH_OFFSET only'
+        status -> gnss
+        status -> nrf_link
+        test_hook -> gnss
+        test_hook -> nrf_link
+      }
+
+      // bin -> hal
+      bin.main -> hal.ant
+      bin.main -> hal.ble
+      bin.main -> hal.board
+      bin.main -> hal.emmc
+      bin.main -> hal.gnss_uart
+      bin.main -> hal.hil_storage
+      bin.main -> hal.panel
+      bin.main -> hal.storage
+      bin.main -> hal.touch
+      bin.nrf -> hal.ant
+      bin.pairing -> hal.ant
+      bin.pairing -> hal.ble
+      bin.receiver -> hal.gnss_uart
+      bin.remote_file -> hal.ble
+      bin.route_file -> hal.panel
+      bin.screen -> hal.ble
+      bin.screen -> hal.panel
+      bin.screen -> hal.storage
+      bin.trip_log -> hal.ant
+      bin.trip_log -> hal.ble
+      bin.usb -> hal.ant
+      bin.usb -> hal.ble
+      bin.usb -> hal.storage
+      bin.usb -> hal.remote_link 'BOND'
+      bin.companion_glue -> hal.storage
+
+      // bin -> domain
+      bin.companion_glue -> domain.companion
+      bin.companion_glue -> domain.fit
+      bin.companion_glue -> domain.ride_store
+      bin.main -> domain.companion
+      bin.main -> domain.gesture
+      bin.main -> domain.identity
+      bin.main -> domain.nrf_link
+      bin.main -> domain.recorder
+      bin.main -> domain.remote
+      bin.main -> domain.ride_store
+      bin.main -> domain.status
+      bin.main -> domain.ui
+      bin.nrf -> domain.nrf_link
+      bin.pairing -> domain.remote
+      bin.pairing -> domain.sensors
+      bin.pairing -> domain.ui
+      bin.receiver -> domain.altitude
+      bin.receiver -> domain.gnss
+      bin.receiver -> domain.nrf_link
+      bin.receiver -> domain.status
+      bin.remote_file -> domain.remote
+      bin.remote_file -> domain.ui
+      bin.ride -> domain.fit
+      bin.ride -> domain.gnss
+      bin.ride -> domain.nrf_link
+      bin.ride -> domain.recorder
+      bin.ride -> domain.ride_store
+      bin.ride -> domain.sensors
+      bin.ride -> domain.status
+      bin.ride -> domain.ui
+      bin.route_file -> domain.atlas_store
+      bin.route_file -> domain.ui
+      bin.screen -> domain.nrf_link
+      bin.screen -> domain.recorder
+      bin.screen -> domain.status
+      bin.screen -> domain.ui
+      bin.trip_log -> domain.gnss
+      bin.trip_log -> domain.ride_store
+      bin.trip_log -> domain.status
+      bin.usb -> domain.gnss
+      bin.usb -> domain.nrf_link
+      bin.usb -> domain.remote
+      bin.usb -> domain.ride_store
+      bin.usb -> domain.status
+      bin.usb -> domain.test_hook
+      bin.usb -> domain.ui
+
+      // hal -> domain (adapters)
+      hal.ant -> domain.nrf_link
+      hal.ant -> domain.sensors
+      hal.ble -[question]-> domain.companion 'the session lives in the driver: move it to the application'
+      hal.ble -> domain.identity
+      hal.ble -> domain.remote
+      hal.ble -> domain.sensors
+      hal.remote_link -> domain.remote
+      hal.hil_storage -> domain.ride_store
+      hal.storage -> domain.fat32
+    }
+
+    nrf_chip = hardware 'nRF52810 co-processor' {
+      technology 'vendor firmware'
+      description 'Keys, power, charging, RTC, barometer, light sensor, buzzer, ANT+ radio. UART2 115200'
+    }
+    gnss_chip = hardware 'GNSS receiver' {
+      technology 'Airoha AG3352Q'
+      description 'NMEA on UART0'
+    }
+    display = hardware 'Panel and touch' {
+      technology 'ST7789 240x320, touch on the CC700 Pro'
+    }
+    memory = hardware 'Flash / eMMC' {
+      technology 'littlefs'
+      description 'A flash partition (CC600, CC700) or one file on the vendor FAT32 eMMC (CC700 Pro)'
+    }
+
+    esp32.bin.nrf -[wire]-> nrf_chip 'UART2 frames'
+    esp32.bin.receiver -[wire]-> gnss_chip 'UART0 NMEA, setup, time aiding'
+    esp32.hal.panel -[wire]-> display 'i8080 bus'
+    esp32.hal.touch -[wire]-> display 'I2C0'
+    esp32.hal.storage -[wire]-> memory 'SPI flash / SDMMC'
+  }
+
+  // ---------------------------------------------------------------- around the device
+
+  musette = system 'Musette' {
+    description 'The companion app (MIT), and the formats and protocol shared with the firmware'
+
+    phone = container 'Musette app' {
+      technology 'TypeScript, Android'
+      description 'Settings, routes, maps sent; rides pulled'
+    }
+    shared = container 'Shared crates' {
+      technology 'Rust, by git at a pinned rev'
+      description 'The only copy of the formats and the protocol'
+
+      protocol = crate 'protocol-cc600' {
+        description 'The BLE frames between the app and the device'
+      }
+      route = crate 'route-cc600' {
+        description 'The route, map and atlas formats'
+      }
+      settings = crate 'settings-cc600' {
+        description 'The /settings format'
+      }
+    }
+  }
+
+  bleSensors = system 'BLE sensors' {
+    description 'Heart rate, speed / cadence, power meter (GATT)'
+  }
+  antSensors = system 'ANT+ sensors' {
+    description 'The same, over ANT+'
+  }
+  bleRemote = system 'BLE remote' {
+    description 'A cheap HID remote, a second keypad'
+  }
+  devTools = system 'Dev tools' {
+    description 'Scripts, simulator and tests around the firmware'
+
+    scripts = tool 'tools/*.py' {
+      description 'send_route, replay_gpx, serial_log, pull_rides, flash'
+    }
+    esp32sim = tool 'esp32sim' {
+      technology 'Rust, our fork of an ESP32-S3 emulator'
+      description 'Runs the unmodified image: fake nRF, GNSS replay, BLE; Linux and wasm (docs/demo)'
+    }
+    simTests = tool 'tests/sim' {
+      technology 'pytest'
+      description 'The firmware in esp32sim, driven through the test hook'
+    }
+    hilTests = tool 'tests/hil' {
+      technology 'pytest'
+      description 'On a real device over USB'
+    }
+    routeTool = tool 'route-tool' {
+      technology 'Rust, crates/route-tool'
+      description 'GPX to .route, info, sim'
+    }
+  }
+
+  // context
+  rider -[wire]-> cc600.esp32 'keys, screen'
+  rider -[wire]-> musette.phone 'plans routes, reads rides'
+  musette.phone -[wire]-> cc600.esp32.hal.ble 'BLE GATT (protocol-cc600)'
+  cc600.esp32.hal.ble -[wire]-> bleSensors 'BLE central'
+  cc600.esp32.hal.remote_link -[wire]-> bleRemote 'BLE HID, bonded'
+  cc600.nrf_chip -[wire]-> antSensors 'ANT+'
+  cc600.esp32.hal.ant -[wire]-> cc600.nrf_chip 'ANT+ commands via NRF_COMMANDS'
+  devTools.scripts -[wire]-> cc600.esp32.bin.usb 'USB serial test hook'
+  devTools.scripts -> devTools.routeTool
+  devTools.hilTests -[wire]-> cc600.esp32.bin.usb 'USB serial test hook'
+  devTools.simTests -> devTools.esp32sim 'runs the image'
+  devTools.esp32sim -[wire]-> cc600.esp32.bin.usb 'emulated USB serial'
+
+  // the shared crates
+  musette.phone -> musette.shared.protocol
+  musette.phone -> musette.shared.route
+  musette.phone -> musette.shared.settings
+  cc600.esp32.domain.companion -> musette.shared.protocol
+  cc600.esp32.domain.companion -> musette.shared.route
+  cc600.esp32.domain.companion -> musette.shared.settings
+  cc600.esp32.domain.atlas_store -> musette.shared.route
+  cc600.esp32.domain.ui -> musette.shared.route
+  cc600.esp32.domain.ui -> musette.shared.settings
+  cc600.esp32.domain.test_hook -> musette.shared.route
+  cc600.esp32.hal.ant -[question]-> musette.shared.settings 'a driver reading the settings'
+  cc600.esp32.hal.ble -> musette.shared.protocol
+  cc600.esp32.hal.ble -[question]-> musette.shared.settings 'a driver reading the settings'
+  cc600.esp32.bin.companion_glue -> musette.shared.protocol
+  cc600.esp32.bin.companion_glue -> musette.shared.settings
+  cc600.esp32.bin.config -> musette.shared.settings
+  cc600.esp32.bin.main -> musette.shared.route
+  cc600.esp32.bin.main -> musette.shared.settings
+  cc600.esp32.bin.main -> musette.shared.protocol
+  cc600.esp32.bin.pairing -> musette.shared.settings
+  cc600.esp32.bin.remote_file -> musette.shared.settings
+  cc600.esp32.bin.ride -> musette.shared.settings
+  cc600.esp32.bin.route_file -> musette.shared.route
+  cc600.esp32.bin.route_file -> musette.shared.protocol
+  devTools.routeTool -> musette.shared.route
+  devTools.routeTool -> musette.shared.settings
+  devTools.routeTool -> cc600.esp32.domain.ui 'renders the screens to PNG'
+}
+
+deployment {
+
+  cc600Board = board 'CC600 / CC700 board' {
+    description 'One board for both: 2 MB quad PSRAM (80 MHz), 16 MB flash. Panel on 16 data lines, no touch; littlefs in the storage flash partition; GNSS at 921600'
+    technology 'ESP32-S3 + nRF52810'
+    firmware = instanceOf cc600.esp32
+    nrf = instanceOf cc600.nrf_chip
+    gnss = instanceOf cc600.gnss_chip
+    display = instanceOf cc600.display
+    memory = instanceOf cc600.memory
+  }
+
+  cc700ProBoard = board 'CC700 Pro board' {
+    description 'A Magene C606 Pro: 8 MB octal PSRAM (40 MHz). Panel on 8 data lines (two bus clocks a pixel), touch on I2C0; no storage partition: littlefs in one file of the vendor FAT32 eMMC; GNSS at 115200'
+    technology 'ESP32-S3 + nRF52810'
+    firmware = instanceOf cc600.esp32
+    nrf = instanceOf cc600.nrf_chip
+    gnss = instanceOf cc600.gnss_chip
+    display = instanceOf cc600.display
+    memory = instanceOf cc600.memory
+  }
+
+  simulator = host 'esp32sim' {
+    description 'Our esp32sim fork booting the real ROM, with a board model: fake nRF (keys, power, ANT+), GNSS replayed from a GPX, BLE to the host. Linux (tests/sim) or wasm in a browser (docs/demo)'
+    technology 'Rust, x86_64 / wasm'
+    firmware = instanceOf cc600.esp32
+    tests = instanceOf devTools.simTests
+  }
+
+  phone = host 'Android phone' {
+    app = instanceOf musette.phone
+  }
+}
+
+views {
+
+  view index {
+    title '1. Context'
+    description 'The device and what is around it'
+    include *
+  }
+
+  view device of cc600 {
+    title '2. The device'
+    description 'The ESP32-S3 and the chips around it'
+    include *
+  }
+
+  view firmware of cc600.esp32 {
+    title '3. Firmware layers'
+    description 'The aim: arrows only go down, application -> hardware layer -> domain crates -> shared crates. Not yet: see the red and amber arrows'
+    include *, musette.shared
+    exclude * where tag is #test
+    style cc600.esp32.* {
+      color primary
+    }
+  }
+
+  view application of cc600.esp32.bin {
+    title '4. Application modules'
+    description 'The modules of the binary and their dependencies on each other, without the test hook and without main (which declares them all). Red: cycle to break'
+    include cc600.esp32.bin.*
+    exclude cc600.esp32.bin.main
+    exclude * where tag is #dev
+  }
+
+  view testHook of cc600.esp32.bin.usb {
+    title '4b. The test hook'
+    description 'What the USB serial commands reach, and who sends them'
+    include *, -> cc600.esp32.bin.usb, cc600.esp32.bin.usb ->
+  }
+
+  view hardware of cc600.esp32.hal {
+    title '5. Hardware layer'
+    include cc600.esp32.hal.*, cc600.esp32.domain.*, cc600.nrf_chip, cc600.gnss_chip, cc600.display, cc600.memory
+    exclude * where tag is #test
+  }
+
+  view crates of cc600.esp32.domain {
+    title '6. Domain crates'
+    description 'Their dependencies on each other and on the crates shared with Musette'
+    include cc600.esp32.domain.*, musette.shared.*
+    exclude * where tag is #dev
+  }
+
+  dynamic view loop {
+    title '7. Runtime: one turn of the main loop'
+    description 'Who signals whom: the tasks fill shared statics, the main loop polls them (wakes on STATUS_CHANGED, 1 s at most)'
+
+    cc600.gnss_chip -> cc600.esp32.bin.receiver 'NMEA'
+    cc600.esp32.bin.receiver -> cc600.esp32.bin.main 'STATUS + STATUS_CHANGED'
+    cc600.nrf_chip -> cc600.esp32.bin.nrf 'frames'
+    cc600.esp32.bin.nrf -> cc600.esp32.bin.main 'STATUS, NRF_KEYS'
+    cc600.esp32.hal.touch -> cc600.esp32.bin.main 'TOUCHES, TOUCHED (touch_task)'
+    cc600.esp32.hal.remote_link -> cc600.esp32.bin.main 'PRESSES, BONDED'
+    musette.phone -> cc600.esp32.hal.ble 'BLE writes'
+    cc600.esp32.hal.ble -> cc600.esp32.bin.companion_glue 'companion::Device calls'
+    cc600.esp32.bin.companion_glue -> cc600.esp32.bin.main 'RIDE_REQUEST, ROUTE / MAP / ATLAS_RECEIVED'
+    cc600.esp32.hal.ble -> cc600.esp32.bin.main 'APP events'
+    devTools.scripts -> cc600.esp32.bin.usb 'test hook lines'
+    cc600.esp32.bin.usb -> cc600.esp32.bin.main 'SCREEN, FAKE_BATTERY, STORAGE_FILL...'
+    cc600.esp32.bin.main -> cc600.esp32.domain.ui 'keys -> Commands, view -> drawing'
+    cc600.esp32.bin.main -> cc600.esp32.bin.ride 'record a second'
+    cc600.esp32.bin.main -> cc600.esp32.bin.nrf 'NRF_COMMANDS'
+    cc600.esp32.bin.main -> cc600.esp32.hal.ble 'PAIRED, SCAN'
+    cc600.esp32.bin.main -> cc600.esp32.bin.companion_glue 'RIDE_ANSWER, ATLAS_STORED'
+    cc600.esp32.bin.main -> cc600.esp32.hal.panel 'redraw, flush'
+  }
+
+  deployment view boards {
+    title '8. One image, its boards'
+    description 'The same image on every board, the board told at boot from the eFuse PSRAM capacity; and in the simulator'
+    include *, cc600Board.**, cc700ProBoard.**, simulator.**, phone.**
+  }
+}
