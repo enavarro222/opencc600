@@ -17,6 +17,15 @@ docs/architecture.c4 holds the elements and the relations a person has to say so
   - crates/*: the [dependencies] of their Cargo.toml.
 
 A pair already related in docs/architecture.c4 (any kind, either label) is left out of the generated file.
+
+Then the rules of the architecture, on the dependencies the code has; a dependency stated `smell` (red) or `question`
+(amber) in docs/architecture.c4 is a known exception, so the debt can shrink but nothing new gets in unseen:
+
+  1. no cycle between the modules of the binary;
+  2. nothing depends on what is tagged #dev or #test (the test hook must be able to go), but #dev / #test elements
+     themselves and the #root (main, which wires everything);
+  3. the hardware layer uses only itself and the low-level crates of HAL_MAY_USE (#test elements excepted);
+  4. the domain crates stay hardware independent: none of HARDWARE_PACKAGES in their [dependencies].
 """
 
 import re
@@ -32,6 +41,16 @@ LIB = ROOT / "firmware" / "src"
 
 # relations kinds that are not code dependencies: never reported as stale
 NOT_CODE = {"wire"}
+# relation kinds that declare a known exception to the rules
+EXCEPTION = {"smell", "question"}
+
+BIN_LAYER = "cc600.esp32.bin"
+HAL_LAYER = "cc600.esp32.hal"
+DOMAIN_LAYER = "cc600.esp32.domain"
+# rule 3: the packages the hardware layer may use (formats, protocols, decoders; no application logic)
+HAL_MAY_USE = {"fat32", "nrf-link", "sensors", "remote", "identity", "protocol-cc600", "settings-cc600"}
+# rule 4
+HARDWARE_PACKAGES = re.compile(r"^(esp-|embassy-|trouble-host$|bt-hci$|esp_)")
 
 
 def without_comment(line: str) -> str:
@@ -46,8 +65,10 @@ def without_comment(line: str) -> str:
 
 
 def parse_model(text: str):
-    """The elements (fqn -> (kind, title, link)) and the relations ((src, dst, kind, label)) of the `model` block."""
+    """The elements (fqn -> (kind, title, link)), the relations ((src, dst, kind, label)) and the tags (fqn -> set) of
+    the `model` block."""
     elements: dict[str, tuple[str, str, str | None]] = {}
+    tags: dict[str, set[str]] = {}
     raw_relations = []  # (scope, src, dst, kind, label)
     stack: list[str | None] = []  # the open blocks: an element's name, or None
     in_model = False
@@ -68,6 +89,8 @@ def parse_model(text: str):
         if lm and scope:
             kind, title, _ = elements[scope]
             elements[scope] = (kind, title, lm.group(1))
+        if scope and re.match(r"^\s*#\w+(\s*,?\s*#\w+)*\s*$", line):
+            tags.setdefault(scope, set()).update(re.findall(r"#(\w+)", line))
         rm = re.match(r"^\s*([\w.]+)\s+-(?:\[(\w+)\]-)?>\s+([\w.]+)\s*(?:'([^']*)')?\s*$", line)
         if rm:
             src, kind, dst, label = rm.groups()
@@ -81,7 +104,7 @@ def parse_model(text: str):
                 if not stack:
                     in_model = False
     relations = [(resolve(elements, sc, s), resolve(elements, sc, d), k, l) for sc, s, d, k, l in raw_relations]
-    return elements, relations
+    return elements, relations, tags
 
 
 def resolve(elements, scope: str, ref: str) -> str:
@@ -273,9 +296,86 @@ def render(deps) -> str:
     return "\n".join(lines)
 
 
+def in_layer(fqn: str, layer: str) -> bool:
+    return fqn.startswith(layer + ".")
+
+
+def cycles(edges: set[tuple[str, str]]) -> list[list[str]]:
+    """The strongly connected components of more than one node (Tarjan)."""
+    graph: dict[str, list[str]] = {}
+    for s, d in edges:
+        graph.setdefault(s, []).append(d)
+        graph.setdefault(d, [])
+    index: dict[str, int] = {}
+    low: dict[str, int] = {}
+    stack: list[str] = []
+    out = []
+
+    def visit(v):
+        index[v] = low[v] = len(index)
+        stack.append(v)
+        for w in graph[v]:
+            if w not in index:
+                visit(w)
+                low[v] = min(low[v], low[w])
+            elif w in stack:
+                low[v] = min(low[v], index[w])
+        if low[v] == index[v]:
+            comp = []
+            while True:
+                w = stack.pop()
+                comp.append(w)
+                if w == v:
+                    break
+            if len(comp) > 1:
+                out.append(sorted(comp))
+
+    for v in sorted(graph):
+        if v not in index:
+            visit(v)
+    return out
+
+
+def violations(elements, relations, tags, deps, by_package) -> list[str]:
+    """The rules of the architecture broken by the code, the declared exceptions left out."""
+    excepted = {(s, d) for s, d, k, _ in relations if k in EXCEPTION}
+    live = deps - excepted
+    short = lambda f: f.removeprefix("cc600.esp32.")  # noqa: E731
+    out = []
+
+    # 1. no cycle between the modules of the binary
+    for comp in cycles({(s, d) for s, d in live if in_layer(s, BIN_LAYER) and in_layer(d, BIN_LAYER)}):
+        out.append(f"rule 1, a cycle between the modules of the binary: {', '.join(map(short, comp))}")
+
+    # 2. nothing depends on #dev / #test, but themselves and the #root
+    def tagged(f, *names):
+        return bool(tags.get(f, set()) & set(names))
+
+    for s, d in sorted(live):
+        if tagged(d, "dev", "test") and not tagged(s, "dev", "test", "root"):
+            out.append(f"rule 2, {short(s)} depends on {short(d)}, tagged #{' #'.join(sorted(tags[d]))}")
+
+    # 3. the hardware layer uses only itself and HAL_MAY_USE
+    package_of = {f: p for p, f in by_package.items()}
+    for s, d in sorted(live):
+        if in_layer(s, HAL_LAYER) and not tagged(s, "test") and not in_layer(d, HAL_LAYER):
+            if package_of.get(d) not in HAL_MAY_USE:
+                out.append(f"rule 3, the hardware layer uses application code: {short(s)} -> {short(d)}")
+
+    # 4. the domain crates stay hardware independent
+    for cargo in sorted((ROOT / "crates").glob("*/Cargo.toml")):
+        package = tomllib.loads(cargo.read_text())["package"]["name"]
+        fqn = by_package.get(package)
+        if fqn and in_layer(fqn, DOMAIN_LAYER):
+            for dep in sorted(dep_packages(cargo).values()):
+                if HARDWARE_PACKAGES.match(dep):
+                    out.append(f"rule 4, the domain crate {package} depends on {dep}")
+    return out
+
+
 def main() -> int:
     check = "--check" in sys.argv[1:]
-    elements, relations = parse_model(MODEL.read_text())
+    elements, relations, tags = parse_model(MODEL.read_text())
     by_file, by_package = code_map(elements)
     mapped = set(by_file.values()) | set(by_package.values())
     deps = code_deps(by_file, by_package)
@@ -292,15 +392,20 @@ def main() -> int:
         arrow = f"-[{k}]->" if k else "->"
         print(f"docs/architecture.c4: {s} {arrow} {d}: not in the code any more")
 
+    broken = violations(elements, relations, tags, deps, by_package)
+    for v in broken:
+        print(v)
+    failed = bool(stale or broken)
+
     if check:
         current = OUT.read_text() if OUT.exists() else ""
         if current != generated:
             print(f"{OUT.relative_to(ROOT)} is stale: run python3 tools/c4_deps.py")
             return 1
-        return 1 if stale else 0
+        return 1 if failed else 0
     OUT.write_text(generated)
     print(f"{OUT.relative_to(ROOT)}: {generated.count(' -> ')} dependencies")
-    return 1 if stale else 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

@@ -7,8 +7,10 @@
 //
 // This file only states the code dependencies with something to say about them (a label, red, amber): the others are
 // in architecture.deps.c4, written from the code by `python3 tools/c4_deps.py` (CI: `--check`). Run it after a
-// change of `use` or Cargo.toml; the `link` of an element tells the script which code it is.
-// #dev and #test: the test hook, the trip log, the power-cut test; left out of the main views.
+// change of `use` or Cargo.toml; the `link` of an element tells the script which code it is. The same script checks
+// the rules of the architecture (no cycle in the binary, nothing depends on #dev / #test, the hardware layer uses only
+// low-level crates, the domain crates stay hardware independent): red and amber arrows are the known exceptions.
+// #dev and #test: the test hook and the power-cut test; left out of the main views.
 
 specification {
   element actor {
@@ -53,6 +55,8 @@ specification {
 
   tag dev
   tag test
+  // main: wires everything, the test hook included (rule 2 of tools/c4_deps.py does not apply)
+  tag root
 
   // a bus, a radio link, a person using the thing: what runs, not what the code imports
   relationship wire {
@@ -91,6 +95,7 @@ model {
         description 'The tasks and the main loop: they wire the hardware layer to the domain crates. firmware/src/bin/opencc600'
 
         main = component 'main' {
+          #root
           description 'Boot, the tasks spawned, then the main loop: inputs to the UI, commands carried out, redraw'
           link ../firmware/src/bin/opencc600/main.rs
         }
@@ -116,7 +121,6 @@ model {
           link ../firmware/src/bin/opencc600/ride.rs
         }
         trip_log = component 'trip_log' {
-          #dev
           description 'The raw sensors in a CSV file, when asked for'
           link ../firmware/src/bin/opencc600/trip_log.rs
         }
@@ -193,7 +197,6 @@ model {
           link ../firmware/src/hil_storage.rs
         }
 
-        ant -[question]-> ble 'Paired, Current types: they belong in the sensors crate'
       }
 
       // ----- the domain: crates/, hardware independent, tested on the PC
@@ -358,8 +361,6 @@ model {
   musette.phone -> musette.shared.protocol
   musette.phone -> musette.shared.route
   musette.phone -> musette.shared.settings
-  cc600.esp32.hal.ant -[question]-> musette.shared.settings 'a driver reading the settings'
-  cc600.esp32.hal.ble -[question]-> musette.shared.settings 'a driver reading the settings'
   devTools.routeTool -> cc600.esp32.domain.ui 'renders the screens to PNG'
 }
 

@@ -130,10 +130,13 @@ model {
   cc600.esp32.domain.ui -> musette.shared.settings
   cc600.esp32.hal.ant -> cc600.esp32.domain.nrf_link
   cc600.esp32.hal.ant -> cc600.esp32.domain.sensors
+  cc600.esp32.hal.ant -> cc600.esp32.hal.ble
+  cc600.esp32.hal.ant -> musette.shared.settings
   cc600.esp32.hal.ble -> cc600.esp32.domain.identity
   cc600.esp32.hal.ble -> cc600.esp32.domain.remote
   cc600.esp32.hal.ble -> cc600.esp32.domain.sensors
   cc600.esp32.hal.ble -> musette.shared.protocol
+  cc600.esp32.hal.ble -> musette.shared.settings
   cc600.esp32.hal.hil_storage -> cc600.esp32.domain.ride_store
   cc600.esp32.hal.remote_link -> cc600.esp32.domain.remote
   cc600.esp32.hal.remote_link -> cc600.esp32.hal.ble
