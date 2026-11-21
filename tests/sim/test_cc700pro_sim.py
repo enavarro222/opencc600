@@ -66,3 +66,38 @@ def test_a_tap_on_a_key_label_clicks_that_key(tmp_path):
     assert run.lines(r"touch: Tap \{ x: 120, y: 160 \} -> None")
     assert run.lines(r"touch: Tap \{ x: 20, y: 12 \} -> Some\(TopLeft\)")
     assert screens(run) == ["Home", "Menu", "Menu", "Home"]
+
+
+# What esp-radio's BLE controller takes of the internal RAM at its init (measured on the CC700 Pro, 2026-11-19: 35 984
+# bytes free before it, 260 after). Short of it, an assertion in the ROM's r_lld_core_init panics the firmware, at
+# every boot. The emulator's virtual controller takes much less: the test checks what the firmware has left for it.
+BLE_CONTROLLER_BYTES = 35_724
+
+
+def internal_free_for_ble(run: sim.Run) -> int:
+    found = run.lines(r"ble: (\d+) bytes of internal RAM free for the controller")
+    assert found, "no internal RAM figure before the BLE controller: see run.log"
+    return int(found[-1][1])
+
+
+def test_a_paused_ride_reopened_at_power_on_leaves_the_ble_controller_its_ram(tmp_path):
+    """Seen on 2026-11-19: a ride paused, the CC700 Pro switched off, and every boot panicked on the splash screen
+    (the controller's init failed): reopening the ride took 1 112 bytes of internal RAM more, before the controller,
+    whose margin was 260 bytes."""
+    emmc = sim.emmc_image(tmp_path)
+    script = sim.Script(start=0.0)
+    script.at("board usb off")
+    script.at("board battery 80 3900", then=5.0)
+    script.at("serial set auto_pause off")
+    script.at("serial fix 450000000 50000000 0 0", then=0.5)  # the time, to start a ride
+    script.at("serial key 2 click", then=2.0)  # start
+    script.at("serial key 2 click", then=1.0)  # pause
+    first = boot(tmp_path, script, emmc)
+    assert internal_free_for_ble(first) >= BLE_CONTROLLER_BYTES
+
+    again = sim.Script(start=0.0)
+    again.at("board usb off", then=5.0)
+    second = boot(tmp_path, again, emmc)
+    assert second.lines(r"reopened paused"), "the paused ride was not found again: see run.log"
+    free = internal_free_for_ble(second)
+    assert free >= BLE_CONTROLLER_BYTES, f"{free} bytes of internal RAM left for the BLE controller, it takes more"

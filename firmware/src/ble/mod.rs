@@ -160,6 +160,9 @@ fn targets(p: &Paired) -> Vec<Target, CONNECTIONS_MAX> {
 /// Runs the BLE stack: waits for the paired sensors, connects them, scans on request; waits for the companion app,
 /// which asks `device`.
 pub async fn run(bt: BT<'static>, me: &'static identity::Identity, mut device: impl companion::Device) {
+    // the controller takes nearly all of the internal RAM left: what our boot took before it is what it lacks
+    let internal = || esp_alloc::HEAP.free_caps(esp_alloc::MemoryCapability::Internal.into());
+    info!("ble: {} bytes of internal RAM free for the controller", internal());
     let connector = match BleConnector::new(bt, Default::default()) {
         Ok(c) => c,
         Err(e) => {
@@ -168,7 +171,7 @@ pub async fn run(bt: BT<'static>, me: &'static identity::Identity, mut device: i
             return;
         }
     };
-    info!("ble: controller up, heap {}", esp_alloc::HEAP.stats());
+    info!("ble: controller up, {} bytes of internal RAM left, heap {}", internal(), esp_alloc::HEAP.stats());
     CONTROLLER_UP.signal(());
     let controller: Ctrl = ExternalController::new(connector);
     // a static random address, from the MAC address: one per device, the same at every boot

@@ -107,6 +107,11 @@ async fn main(spawner: Spawner) -> ! {
     let peripherals = esp_hal::init(config);
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 73744);
+    // More internal RAM, taken from the main stack (~197 KB): an allocation goes to the first region with room, so
+    // the boot's fill the internal RAM before the PSRAM, and the BLE controller then needs ~35 KB of it. With the
+    // reclaimed RAM alone, a paused ride reopened at power-on on the CC700 Pro left it too little: its init failed
+    // (an assertion in the ROM) at every boot (tests/sim/test_cc700pro_sim.py).
+    esp_alloc::heap_allocator!(size: 32 * 1024);
     // which board, from the eFuses: everything below depends on it, the PSRAM first (quad 2 MB on the CC600 / CC700,
     // octal 8 MB on the CC700 Pro)
     let board = Board::detect();
