@@ -72,7 +72,7 @@ mod usb;
 
 use app::{App, RIDE_ANSWER, RIDE_REQUEST, RideAnswer, serve_rides};
 use config::{SETTINGS, SETTINGS_CHANGED, follow_route, load_settings, save_settings, settings, utc_offset};
-use nrf::{NRF_COMMANDS, NRF_KEYS, SOUND_ON, STREAM_AT, nrf_link};
+use nrf::{KEY_BEEPS, NRF_COMMANDS, NRF_KEYS, SOUND_OFF_ROUTE, SOUND_START_REMINDER, STREAM_AT, alert_sound, nrf_link};
 use pairing::{LISTED_FOUND, ROLE_BITS, SCAN_ROLE, SHOWN_FOUND, calibrate_power, paired, role_index, set_sensor};
 use receiver::gnss_task;
 use ride::{Ride, StartError, StoredRide, ride_card, stored_rides};
@@ -229,7 +229,7 @@ async fn main(spawner: Spawner) -> ! {
         remote::load(fs);
     }
     NIGHT.store(loaded.theme == settings::Theme::Night, Ordering::Relaxed);
-    SOUND_ON.store(loaded.sound, Ordering::Relaxed);
+    KEY_BEEPS.store(loaded.sound, Ordering::Relaxed);
     ble::PAIRED.signal(paired(&loaded));
     ant::pair(&paired(&loaded));
     let storage_info = fs.as_ref().map_err(|&code| code).and_then(storage_summary);
@@ -321,6 +321,7 @@ async fn main(spawner: Spawner) -> ! {
     ui.set_identity(me.model.name(), me.name.as_str());
     ui.set_scroll_s(settings().scroll_s);
     ui.set_auto_off_min(settings().auto_off_min);
+    ui.set_start_reminder(settings().start_reminder);
     let mut ride: Option<Box<Ride>> = None;
     if let (Some(id), Ok(fs)) = (interrupted, fs.as_ref()) {
         ride = Ride::reopen(fs, id, false);
@@ -483,7 +484,7 @@ async fn main(spawner: Spawner) -> ! {
             if let Ok(fs) = fs.as_ref() {
                 save_settings(fs, &s);
             }
-            SOUND_ON.store(s.sound, Ordering::Relaxed);
+            KEY_BEEPS.store(s.sound, Ordering::Relaxed);
             ble::PAIRED.signal(paired(&s));
             ant::pair(&paired(&s));
             if s.auto_backlight {
@@ -496,6 +497,7 @@ async fn main(spawner: Spawner) -> ! {
             }
             ui.set_scroll_s(s.scroll_s);
             ui.set_auto_off_min(s.auto_off_min);
+            ui.set_start_reminder(s.start_reminder);
         }
         // SendPowerOnCmd until the nRF answers, as the vendor: each one kills the ANT+ channels opened within ~6 s
         // at the nRF's next 5 s tick (c606-oss), so every 5 s no channel lived more than a few seconds.
@@ -869,6 +871,19 @@ async fn main(spawner: Spawner) -> ! {
         auto_off = ui.tick(Instant::now().as_millis(), ride_info.map(|r| r.running), &view);
         if auto_off.is_some() {
             info!("auto off: still for {} min", settings().auto_off_min);
+        }
+        match ui.take_alert() {
+            Some(ui::Alert::OffRoute) => {
+                info!("alert: off the route");
+                if settings().off_route_beep {
+                    alert_sound(SOUND_OFF_ROUTE);
+                }
+            }
+            Some(ui::Alert::StartReminder) => {
+                info!("alert: rolling without a ride");
+                alert_sound(SOUND_START_REMINDER);
+            }
+            None => {}
         }
         let announced = ui.banner().is_some_and(|b| b.title == ui::AUTO_OFF);
         if announced != auto_off_announced {

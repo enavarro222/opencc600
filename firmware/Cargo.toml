@@ -61,9 +61,9 @@ gesture           = { path = "../crates/gesture" }
 nrf-link          = { path = "../crates/nrf-link" }
 recorder          = { path = "../crates/recorder" }
 # shared with the companion app Musette (MIT), same rev as the root Cargo.toml
-route             = { package = "route-cc600", git = "https://github.com/enavarro222/musette", rev = "003aa264cdd0015cb09080e2816320622aa783f9" }
-settings          = { package = "settings-cc600", git = "https://github.com/enavarro222/musette", rev = "003aa264cdd0015cb09080e2816320622aa783f9" }
-protocol-cc600    = { package = "protocol-cc600", git = "https://github.com/enavarro222/musette", rev = "003aa264cdd0015cb09080e2816320622aa783f9" }
+route             = { package = "route-cc600", git = "https://github.com/enavarro222/musette", rev = "1a1a861c1e4159c5c4e7bbbc8ebf706e18b4f58d" }
+settings          = { package = "settings-cc600", git = "https://github.com/enavarro222/musette", rev = "1a1a861c1e4159c5c4e7bbbc8ebf706e18b4f58d" }
+protocol-cc600    = { package = "protocol-cc600", git = "https://github.com/enavarro222/musette", rev = "1a1a861c1e4159c5c4e7bbbc8ebf706e18b4f58d" }
 ui                = { path = "../crates/ui" }
 ride-store        = { path = "../crates/ride-store" }
 atlas-store       = { path = "../crates/atlas-store" }

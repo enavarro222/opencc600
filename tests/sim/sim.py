@@ -170,6 +170,17 @@ def run(script: Script, out: Path, image: Path, max_seconds: float, psram_mb: in
     return Run(log)
 
 
+def climbs_route(out: Path) -> bytes:
+    """The test route with climbs (crates/ui/tests/fixtures/climbs.gpx), built by route-tool. On it: 43.45 N 2.05 E;
+    off it by ~4 km: 43.45 N 2.10 E."""
+    gpx = ROOT / "crates/ui/tests/fixtures/climbs.gpx"
+    route = out / "climbs.route"
+    built = ROOT / "target/release/route-tool"
+    cmd = [str(built)] if built.exists() else ["cargo", "run", "-q", "--release", "-p", "route-tool", "--"]
+    subprocess.run(cmd + ["build", str(gpx), str(route)], check=True, cwd=ROOT, capture_output=True)
+    return route.read_bytes()
+
+
 def missing() -> str | None:
     """What this machine lacks to run the emulated device, if anything."""
     if not esp32sim():

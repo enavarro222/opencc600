@@ -156,11 +156,27 @@ pub(crate) async fn nrf_rx(mut rx: UartRx<'static, Async>) -> ! {
 /// Short beep on the buzzer (`E2 01 00`).
 pub(crate) const SOUND_BEEP: u8 = 0x00;
 
-/// Buzzer on; `sound off` on the USB test hook mutes it (tests next to people).
-pub(crate) static SOUND_ON: AtomicBool = AtomicBool::new(true);
+/// Two long beeps (`E2 01 0E`): off the route.
+pub(crate) const SOUND_OFF_ROUTE: u8 = 0x0E;
+/// "Ti-dou-di" (`E2 01 02`): rolling without a ride started.
+pub(crate) const SOUND_START_REMINDER: u8 = 0x02;
 
+/// The beeps of the keys (the `sound` setting).
+pub(crate) static KEY_BEEPS: AtomicBool = AtomicBool::new(true);
+/// `sound off` on the USB test hook mutes every sound until the next boot (tests next to people).
+pub(crate) static MUTED: AtomicBool = AtomicBool::new(false);
+
+/// A key's beep: ride start, pause, resume, save.
 pub(crate) fn sound(id: u8) {
-    if SOUND_ON.load(Ordering::Relaxed) {
+    if KEY_BEEPS.load(Ordering::Relaxed) {
+        alert_sound(id);
+    }
+}
+
+/// An alert's sound, its own setting checked by the caller.
+pub(crate) fn alert_sound(id: u8) {
+    if !MUTED.load(Ordering::Relaxed) {
+        info!("sound {id:#04x}");
         let _ = NRF_COMMANDS.try_send(command::misc(id));
     }
 }

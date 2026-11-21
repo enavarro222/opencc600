@@ -2095,7 +2095,7 @@ dependencies = [
 [[package]]
 name = "protocol-cc600"
 version = "0.1.0"
-source = "git+https://github.com/enavarro222/musette?rev=003aa264cdd0015cb09080e2816320622aa783f9#003aa264cdd0015cb09080e2816320622aa783f9"
+source = "git+https://github.com/enavarro222/musette?rev=1a1a861c1e4159c5c4e7bbbc8ebf706e18b4f58d#1a1a861c1e4159c5c4e7bbbc8ebf706e18b4f58d"
 
 [[package]]
 name = "quote"
@@ -2266,7 +2266,7 @@ dependencies = [
 [[package]]
 name = "route-cc600"
 version = "0.1.0"
-source = "git+https://github.com/enavarro222/musette?rev=003aa264cdd0015cb09080e2816320622aa783f9#003aa264cdd0015cb09080e2816320622aa783f9"
+source = "git+https://github.com/enavarro222/musette?rev=1a1a861c1e4159c5c4e7bbbc8ebf706e18b4f58d#1a1a861c1e4159c5c4e7bbbc8ebf706e18b4f58d"
 
 [[package]]
 name = "rustc-hash"
@@ -2379,7 +2379,7 @@ dependencies = [
 [[package]]
 name = "settings-cc600"
 version = "0.1.0"
-source = "git+https://github.com/enavarro222/musette?rev=003aa264cdd0015cb09080e2816320622aa783f9#003aa264cdd0015cb09080e2816320622aa783f9"
+source = "git+https://github.com/enavarro222/musette?rev=1a1a861c1e4159c5c4e7bbbc8ebf706e18b4f58d#1a1a861c1e4159c5c4e7bbbc8ebf706e18b4f58d"
 
 [[package]]
 name = "sha2"

@@ -540,6 +540,33 @@ pub const OFF_ROUTE_HINT_MS: u64 = 4_000;
 /// doubles; the top bar shows the distance in place of the clock meanwhile.
 pub const OFF_ROUTE_ALERT_MS: u64 = 2 * OFF_ROUTE_HINT_MS;
 
+/// Moving at least this fast (GNSS or wheel, mm/s: 9 km/h) for [`START_REMINDER_AFTER_MS`] on the home screen:
+/// the start reminder. Slower than that, the bike pushed or a walk.
+pub const START_REMINDER_MM_S: u32 = 2_500;
+pub const START_REMINDER_AFTER_MS: u64 = 20_000;
+/// The reminder is told once; again after this long below its speed (the car parked, then the ride).
+pub const START_REMINDER_REARM_MS: u64 = 2 * 60_000;
+/// The reminder's banner, shown this long.
+pub const START_REMINDER: &str = "Tu roules ?";
+pub const START_REMINDER_MS: u64 = 10_000;
+
+/// What deserves a beep besides the keys: the firmware sounds it as its setting says ([`Ui::take_alert`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Alert {
+    /// The off-route banner shows (again when the distance doubles).
+    OffRoute,
+    /// Rolling without a ride started.
+    StartReminder,
+}
+
+/// The start reminder: since when the device rolls and since when it is slower, when it was told.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Reminder {
+    fast_since: Option<u64>,
+    slow_since: Option<u64>,
+    told_at: Option<u64>,
+}
+
 /// Off the route: since when the banner shows, the distance then, the distance now (decimetres).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct OffRoute {
@@ -869,6 +896,11 @@ pub struct Ui {
     battery_alert: Option<(usize, u64)>,
     fix: bool,
     off_route: Option<OffRoute>,
+    /// The start reminder is on (the `start_reminder` setting), where it is.
+    start_reminder: bool,
+    reminder: Reminder,
+    /// The alert to sound, until the firmware takes it.
+    alert: Option<Alert>,
     /// The entry of the rides screen, and whether it was opened because a ride could not start.
     ride_item: u16,
     making_room: bool,
@@ -915,6 +947,9 @@ impl Ui {
             battery_alert: None,
             fix: false,
             off_route: None,
+            start_reminder: false,
+            reminder: Reminder { fast_since: None, slow_since: None, told_at: None },
+            alert: None,
             ride_item: 0,
             making_room: false,
             model: "CC600",
@@ -952,6 +987,42 @@ impl Ui {
         let still = now_ms.saturating_sub(self.still_since?);
         let left = self.auto_off_ms.checked_sub(still)?;
         (self.auto_off_ms > 0 && left <= self.auto_off_warning_ms()).then_some(left)
+    }
+
+    /// The start reminder (the `start_reminder` setting).
+    pub fn set_start_reminder(&mut self, on: bool) {
+        self.start_reminder = on;
+    }
+
+    /// The alert of the last [`Ui::tick`] to sound, once.
+    pub fn take_alert(&mut self) -> Option<Alert> {
+        self.alert.take()
+    }
+
+    /// Follows the speed on the home screen without a ride: [`Alert::StartReminder`] after
+    /// [`START_REMINDER_AFTER_MS`] at riding speed, once until the device slowed down for [`START_REMINDER_REARM_MS`].
+    fn remind_start(&mut self, now_ms: u64, riding: bool, view: &View) {
+        let r = &mut self.reminder;
+        if riding || !self.start_reminder {
+            *r = Reminder::default();
+            return;
+        }
+        let speed = view.speed_mm_s.max(view.wheel_speed_mm_s).unwrap_or(0);
+        let fast = speed >= START_REMINDER_MM_S && self.screen == Screen::Home;
+        r.fast_since = if fast { Some(r.fast_since.unwrap_or(now_ms)) } else { None };
+        r.slow_since = if fast { None } else { Some(r.slow_since.unwrap_or(now_ms)) };
+        if r.slow_since.is_some_and(|t| now_ms - t >= START_REMINDER_REARM_MS) {
+            r.told_at = None;
+        }
+        if r.told_at.is_none() && r.fast_since.is_some_and(|t| now_ms - t >= START_REMINDER_AFTER_MS) {
+            r.told_at = Some(now_ms);
+            self.alert = Some(Alert::StartReminder);
+        }
+    }
+
+    /// The start reminder's banner shows.
+    fn reminding(&self, now_ms: u64) -> bool {
+        self.screen == Screen::Home && self.reminder.told_at.is_some_and(|t| now_ms - t < START_REMINDER_MS)
     }
 
     /// Auto-scroll interval (the `scroll_s` setting).
@@ -1455,6 +1526,7 @@ impl Ui {
         let riding = ride.is_some();
         let off_dm = view.route.and_then(|r| r.progress).map(|p| p.off_dm);
         // kept while the fix is lost; the banner again when the distance doubles
+        let alerted_at = self.off_route.map(|o| o.since_ms);
         self.off_route = match (off_dm, self.off_route) {
             _ if !riding => None,
             (_, o) if !fix => o,
@@ -1462,6 +1534,12 @@ impl Ui {
             (Some(d), _) if d > OFF_ROUTE_DM => Some(OffRoute { since_ms: now_ms, alert_dm: d, off_dm: d }),
             _ => None,
         };
+        if let Some(o) = self.off_route
+            && Some(o.since_ms) != alerted_at
+        {
+            self.alert = Some(Alert::OffRoute);
+        }
+        self.remind_start(now_ms, riding, view);
         let off_route = self.off_route.filter(|o| now_ms.saturating_sub(o.since_ms) < OFF_ROUTE_ALERT_MS);
         let attention = match (riding, fix, off_route) {
             _ if self.auto_off_left(now_ms).is_some() => {
@@ -1490,6 +1568,9 @@ impl Ui {
             }
             (true, ..) if view.ride.auto_paused => {
                 Some(("Pause automatique", Line::new(format_args!("Reprise dès que tu roules"))))
+            }
+            (false, ..) if self.reminding(now_ms) => {
+                Some((START_REMINDER, Line::new(format_args!("Démarrer : touche bas droite"))))
             }
             _ => None,
         };
@@ -2145,6 +2226,86 @@ mod tests {
             press(&mut ui, BottomLeft);
             ui.page() != Some(Page::Map)
         }));
+    }
+
+    #[test]
+    fn going_off_the_route_beeps_once_and_again_when_the_distance_doubles() {
+        let mut ui = Ui::new();
+        press(&mut ui, BottomRight);
+        let mut v = view();
+        v.route = Some(RouteView {
+            name: Line::new(format_args!("x")),
+            length_dm: 0,
+            ascent_m: 0,
+            me: Some((0, 0)),
+            heading_cdeg: None,
+            progress: Some(route::Progress { along_dm: 0, off_dm: 1_000, segment: 0 }),
+        });
+        let mut off = |t, off_dm| {
+            v.route.as_mut().unwrap().progress.as_mut().unwrap().off_dm = off_dm;
+            ui.tick(t, Some(true), &v);
+            ui.take_alert()
+        };
+        assert_eq!(off(1_000, 1_000), Some(Alert::OffRoute));
+        assert_eq!(off(2_000, 1_500), None);
+        assert_eq!(off(3_000, 2_000), Some(Alert::OffRoute));
+        // back on the route, then off again
+        assert_eq!(off(4_000, 0), None);
+        assert_eq!(off(5_000, 1_000), Some(Alert::OffRoute));
+    }
+
+    #[test]
+    fn rolling_on_the_home_screen_reminds_to_start_once() {
+        let mut ui = Ui::new();
+        ui.set_start_reminder(true);
+        let rolling = View { speed_mm_s: Some(START_REMINDER_MM_S), ..view() };
+        let walking = View { speed_mm_s: Some(START_REMINDER_MM_S - 1), ..view() };
+        ui.tick(0, None, &rolling);
+        ui.tick(START_REMINDER_AFTER_MS - 1, None, &rolling);
+        assert_eq!((ui.take_alert(), ui.banner()), (None, None));
+        let t = START_REMINDER_AFTER_MS;
+        ui.tick(t, None, &rolling);
+        assert_eq!(ui.take_alert(), Some(Alert::StartReminder));
+        assert_eq!(ui.banner().map(|b| b.title), Some(START_REMINDER));
+        // the banner goes, the reminder is not told again while rolling, nor after a short stop
+        ui.tick(t + START_REMINDER_MS, None, &rolling);
+        assert_eq!((ui.take_alert(), ui.banner()), (None, None));
+        ui.tick(t + START_REMINDER_MS + 1, None, &walking);
+        ui.tick(t + START_REMINDER_MS + 60_000, None, &rolling);
+        ui.tick(t + START_REMINDER_MS + 60_000 + START_REMINDER_AFTER_MS, None, &rolling);
+        assert_eq!(ui.take_alert(), None);
+        // again after a long slow while
+        let t = t + 10 * 60_000;
+        ui.tick(t, None, &walking);
+        ui.tick(t + START_REMINDER_REARM_MS, None, &walking);
+        ui.tick(t + START_REMINDER_REARM_MS + 1, None, &rolling);
+        ui.tick(t + START_REMINDER_REARM_MS + 1 + START_REMINDER_AFTER_MS, None, &rolling);
+        assert_eq!(ui.take_alert(), Some(Alert::StartReminder));
+        // the wheel sensor alone counts too
+        let mut ui = Ui::new();
+        ui.set_start_reminder(true);
+        let wheel = View { speed_mm_s: None, wheel_speed_mm_s: Some(5_000), ..view() };
+        ui.tick(0, None, &wheel);
+        ui.tick(START_REMINDER_AFTER_MS, None, &wheel);
+        assert_eq!(ui.take_alert(), Some(Alert::StartReminder));
+        // not during a ride, nor when the setting is off, nor away from the home screen
+        let mut ui = Ui::new();
+        ui.set_start_reminder(true);
+        press(&mut ui, BottomRight);
+        ui.tick(0, Some(true), &rolling);
+        ui.tick(START_REMINDER_AFTER_MS, Some(true), &rolling);
+        assert_eq!(ui.take_alert(), None);
+        let mut ui = Ui::new();
+        ui.tick(0, None, &rolling);
+        ui.tick(START_REMINDER_AFTER_MS, None, &rolling);
+        assert_eq!(ui.take_alert(), None);
+        let mut ui = Ui::new();
+        ui.set_start_reminder(true);
+        press(&mut ui, BottomLeft);
+        assert_eq!(ui.screen(), Screen::Menu);
+        ui.tick(0, None, &rolling);
+        ui.tick(START_REMINDER_AFTER_MS, None, &rolling);
+        assert_eq!(ui.take_alert(), None);
     }
 
     #[test]

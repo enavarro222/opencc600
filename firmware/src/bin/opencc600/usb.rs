@@ -20,7 +20,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::config::{SETTINGS, SETTINGS_CHANGED, settings};
-use crate::nrf::{NRF_COMMANDS, NRF_KEYS, SOUND_ON, log_key};
+use crate::nrf::{MUTED, NRF_COMMANDS, NRF_KEYS, log_key};
 use crate::receiver::{GNSS_POWER_LOST, GNSS_REQUESTS, GnssRequest, SIM_FIX_AT, sim_fix_active};
 use crate::route_file::{ROUTE_MAX, ROUTE_RECEIVED};
 use crate::screen::{BACKLIGHT, NIGHT};
@@ -152,7 +152,7 @@ pub(crate) async fn usb_keys(mut rx: UsbSerialJtagRx<'static, esp_hal::Blocking>
                     }
                     Some(Command::Sound(on)) => {
                         info!("usb: sound {}", if on { "on" } else { "off" });
-                        SOUND_ON.store(on, Ordering::Relaxed);
+                        MUTED.store(!on, Ordering::Relaxed);
                     }
                     Some(Command::GnssStart(start)) => GNSS_REQUESTS.send(GnssRequest::Start(start)).await,
                     Some(Command::GnssTimeAiding(on)) => GNSS_REQUESTS.send(GnssRequest::TimeAiding(on)).await,

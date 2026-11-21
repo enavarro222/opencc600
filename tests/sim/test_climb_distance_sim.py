@@ -1,6 +1,5 @@
 """The climbs-page distance on the emulated CC600's actual display."""
 import struct
-import subprocess
 import zlib
 
 import sim
@@ -39,15 +38,6 @@ def png_rgb(path):
     return width, height, rows
 
 
-def make_route(tmp_path):
-    gpx = sim.ROOT / "crates/ui/tests/fixtures/climbs.gpx"
-    route = tmp_path / "climbs.route"
-    built = sim.ROOT / "target/release/route-tool"
-    cmd = [str(built)] if built.exists() else ["cargo", "run", "-q", "--release", "-p", "route-tool", "--"]
-    subprocess.run(cmd + ["build", str(gpx), str(route)], check=True, cwd=sim.ROOT, capture_output=True)
-    return route.read_bytes()
-
-
 def climb_page(tmp_path, route, position, name):
     out = tmp_path / name
     out.mkdir()
@@ -84,7 +74,7 @@ def non_background_pixels(image, box=(190, 117, 228, 164)):
 
 
 def test_climb_distance_needs_an_on_route_fix_on_the_emulated_device(tmp_path):
-    route = make_route(tmp_path)
+    route = sim.climbs_route(tmp_path)
     on_route = climb_page(tmp_path, route, (434_500_000, 20_500_000), "on-route")
     no_fix = climb_page(tmp_path, route, None, "no-fix")
     off_route = climb_page(tmp_path, route, (434_500_000, 21_000_000), "off-route")
