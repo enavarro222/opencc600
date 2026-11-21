@@ -30,9 +30,6 @@ pub enum Command<'a> {
     NrfRaw(u8, u8, [u8; 8]),
     /// `ant scan <seconds>`: an ANT+ search by the nRF (0 stops), the sensors logged (`ant: found ant:120:…`).
     AntScan(u16),
-    /// `battery fake N`: the battery level shown, not the one measured (the charging screen's animation at full
-    /// charge); `battery real` (`None`) the measured one again.
-    FakeBattery(Option<u8>),
     /// `power off dry`: until the next boot, a power off restarts the ESP32 instead of asking the nRF to cut it, which
     /// would stop the nRF's sensor stream (time, barometer) until a long press of the power key.
     DryPowerOff,
@@ -101,8 +98,6 @@ pub fn parse(line: &str) -> Option<Command<'_>> {
         ("sound", "off", None) => Some(Command::Sound(false)),
         ("gnss", "time", Some(on @ ("on" | "off"))) => Some(Command::GnssTimeAiding(on == "on")),
         ("power", "off", Some("dry")) => Some(Command::DryPowerOff),
-        ("battery", "real", None) => Some(Command::FakeBattery(None)),
-        ("battery", "fake", Some(p)) => Some(Command::FakeBattery(Some(p.parse().ok().filter(|&p| p <= 100)?))),
         ("nrf", "e2", Some(grp)) => {
             let id = words.next()?.parse().ok()?;
             let val = words.next()?.parse().ok()?;

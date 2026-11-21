@@ -54,9 +54,6 @@ fn simulated_position_and_light() {
 
 #[test]
 fn test_switches() {
-    assert_eq!(parse("battery fake 100"), Some(Command::FakeBattery(Some(100))));
-    assert_eq!(parse("battery fake 101"), None);
-    assert_eq!(parse("battery real"), Some(Command::FakeBattery(None)));
     assert_eq!(parse("power off dry"), Some(Command::DryPowerOff));
     assert_eq!(parse("storage fill 40"), Some(Command::StorageFill(Some(40))));
     assert_eq!(parse("storage unfill"), Some(Command::StorageFill(None)));

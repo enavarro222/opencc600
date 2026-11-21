@@ -16,7 +16,6 @@ use ride_store::room;
 use status::Status;
 use test_hook::Command;
 
-use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -24,7 +23,7 @@ use crate::config::{SETTINGS, SETTINGS_CHANGED, settings};
 use crate::nrf::{NRF_COMMANDS, NRF_KEYS, SOUND_ON, log_key};
 use crate::receiver::{GNSS_POWER_LOST, GNSS_REQUESTS, GnssRequest, SIM_FIX_AT, sim_fix_active};
 use crate::route_file::{ROUTE_MAX, ROUTE_RECEIVED};
-use crate::screen::{BACKLIGHT, FAKE_BATTERY, FAKE_NONE, NIGHT};
+use crate::screen::{BACKLIGHT, NIGHT};
 use crate::{Fs, STATUS, STATUS_CHANGED};
 
 /// An ambient light level from USB (`light <raw>`), in place of the sensor's for the automatic backlight, until
@@ -189,11 +188,6 @@ pub(crate) async fn usb_keys(mut rx: UsbSerialJtagRx<'static, esp_hal::Blocking>
                     Some(Command::AntScan(seconds)) => {
                         info!("usb: ant scan {seconds} s");
                         NRF_COMMANDS.send(ant::search(seconds, seconds > 0)).await;
-                    }
-                    Some(Command::FakeBattery(pct)) => {
-                        info!("usb: battery shown {}", pct.map_or_else(|| String::from("real"), |p| format!("{p} %")));
-                        FAKE_BATTERY.store(pct.unwrap_or(FAKE_NONE), Ordering::Relaxed);
-                        STATUS_CHANGED.signal(());
                     }
                     Some(Command::DryPowerOff) => {
                         info!("usb: power off dry");

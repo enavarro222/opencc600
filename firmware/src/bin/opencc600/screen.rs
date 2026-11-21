@@ -33,12 +33,6 @@ pub(crate) static NIGHT: AtomicBool = AtomicBool::new(false);
 /// The backlight set, percent.
 pub(crate) static BACKLIGHT: AtomicU8 = AtomicU8::new(0);
 
-/// Test hook (`battery fake N`, `battery real`): the battery level shown, not the one measured (the charging screen's
-/// animation at full charge).
-pub(crate) static FAKE_BATTERY: AtomicU8 = AtomicU8::new(FAKE_NONE);
-
-pub(crate) const FAKE_NONE: u8 = u8::MAX;
-
 pub(crate) fn theme() -> ui::Theme {
     if NIGHT.load(Ordering::Relaxed) { ui::NIGHT } else { ui::DAY }
 }
@@ -54,10 +48,7 @@ pub(crate) fn view_of(s: &Status, ride: &RideInfo, resumable: bool) -> ui::View 
             let day_s = (unix as i64 + utc_offset(Some(unix)) as i64).rem_euclid(86_400) as u32;
             ((day_s / 3600) as u8, (day_s / 60 % 60) as u8)
         }),
-        battery_pct: match FAKE_BATTERY.load(Ordering::Relaxed) {
-            FAKE_NONE => s.battery.map(|(_, pct)| pct),
-            pct => Some(pct),
-        },
+        battery_pct: s.battery.map(|(_, pct)| pct),
         plugged: s.charger == Some(nrf_link::USB_POWERED),
         phone: ble::app_linked(),
         stream_lost: stream_lost(),

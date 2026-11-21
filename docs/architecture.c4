@@ -460,7 +460,7 @@ views {
     cc600.esp32.bin.companion_glue -> cc600.esp32.bin.main 'RIDE_REQUEST, ROUTE / MAP / ATLAS_RECEIVED'
     cc600.esp32.hal.ble -> cc600.esp32.bin.main 'APP events'
     devTools.scripts -> cc600.esp32.bin.usb 'test hook lines'
-    cc600.esp32.bin.usb -> cc600.esp32.bin.main 'SCREEN, FAKE_BATTERY, STORAGE_FILL...'
+    cc600.esp32.bin.usb -> cc600.esp32.bin.main 'SCREEN, STORAGE_FILL...'
     cc600.esp32.bin.main -> cc600.esp32.domain.ui 'keys -> Commands, view -> drawing'
     cc600.esp32.bin.main -> cc600.esp32.bin.ride 'record a second'
     cc600.esp32.bin.main -> cc600.esp32.bin.nrf 'NRF_COMMANDS'
